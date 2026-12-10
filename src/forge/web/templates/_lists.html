@@ -1,0 +1,22 @@
+<div class="grid2" style="margin-top:12px">
+  {% for title, rows in [("Customers & end users — have the problem", lists.customer), ("Producers & licensees — could make or sell it", lists.producer)] %}
+  <div>
+    <p style="font-weight:600;margin:0 0 4px">{{ title }}</p>
+    {% if not rows %}<p class="muted" style="font-size:13px">None named yet.</p>{% else %}
+    <table>
+      <tbody>
+      {% for e in rows %}
+        <tr><td style="font-size:13.5px">
+          <strong>{% if e.related %}★ {% endif %}{{ e.name }}</strong> <span class="muted">· {{ e.strength }}</span>
+          {% if e.has_contact is not none %}<span class="pill">{{ 'contact on file' if e.has_contact else 'no contact' }}</span>{% endif %}
+          <div class="src">{{ (e.relationship_types | join(", ")).replace('_', ' ') or "no tie" }}{% if e.source_layers %} · layer {{ e.source_layers | join(",") }}{% endif %}</div>
+          <div class="src" style="margin-top:2px">{{ e.hypothesis }}</div>
+        </td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+<p class="src">★ = an existing relationship with the university (a contact to start from). Contacts stay hidden unless your role permits.</p>

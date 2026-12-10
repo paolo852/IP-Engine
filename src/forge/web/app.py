@@ -104,7 +104,50 @@ def create_app(
     def healthz() -> dict:
         return {"status": "ok"}
 
+    flow_cfgs = {"trl": trl_cfg, "gov": gov, "diagnosis": diagnosis_cfgs, "config_dir": config_dir}
+    from .flow import asset_flow_context, register_flow_routes
+
+    register_flow_routes(app, session_factory=session_factory, principal_fn=_principal,
+                         gov=gov, cfgs=flow_cfgs)
+
     @app.get("/", response_class=HTMLResponse)
+    def board(request: Request, note: str | None = None) -> HTMLResponse:
+        """The pipeline board: every asset in its step, with the one thing to do next."""
+        from ..workflow import FLOW, OFF_FLOW, STAGE_LABELS, STAGE_OWNERS, agreement_rate, pipeline
+
+        principal = _principal()
+        session = session_factory()
+        try:
+            lanes = pipeline(session)
+            scores = {r.asset_id: r for r in dashboard(session)}
+            agree, decided = agreement_rate(session)
+        finally:
+            session.close()
+        overdue = sum(1 for items in lanes.values() for _, a in items if a.overdue)
+        return _TEMPLATES.TemplateResponse(
+            request,
+            "board.html",
+            {
+                "lanes": lanes,
+                "flow": FLOW[:5],
+                "off_flow": ("done",) + OFF_FLOW,
+                "labels": STAGE_LABELS,
+                "owners": STAGE_OWNERS,
+                "scores": scores,
+                "agree": agree,
+                "decided": decided,
+                "overdue": overdue,
+                "total": sum(len(v) for v in lanes.values()),
+                "principal": principal,
+                "mode": gov.mode,
+                "min_coverage": min_coverage,
+                "can_ingest": _can(principal, "ingest"),
+                "note": note,
+                "nav": "board",
+            },
+        )
+
+    @app.get("/assets", response_class=HTMLResponse)
     def index(request: Request) -> HTMLResponse:
         principal = _principal()
         session = session_factory()
@@ -122,6 +165,7 @@ def create_app(
             {
                 "rows": rows,
                 "routes": routes,
+                "nav": "assets",
                 "principal": principal,
                 "mode": gov.mode,
                 "min_coverage": min_coverage,
@@ -151,7 +195,8 @@ def create_app(
             return _TEMPLATES.TemplateResponse(
                 request,
                 "diagnosis.html",
-                {"pf": pf, "validation": validation, "principal": principal, "mode": gov.mode},
+                {"pf": pf, "validation": validation, "principal": principal, "mode": gov.mode,
+                 "nav": "diagnosis"},
             )
         finally:
             session.close()
@@ -379,7 +424,8 @@ def create_app(
         return RedirectResponse(url=f"/asset/{asset_id}?note={note}", status_code=303)
 
     @app.get("/asset/{asset_id}", response_class=HTMLResponse)
-    def asset_detail(request: Request, asset_id: str, note: str | None = None) -> HTMLResponse:
+    def asset_detail(request: Request, asset_id: str, note: str | None = None,
+                     error: str | None = None) -> HTMLResponse:
         principal = _principal()
         try:
             aid = uuid.UUID(asset_id)
@@ -426,10 +472,10 @@ def create_app(
                 "can_delete": _can(principal, "delete_asset"),
                 "note": note,
             }
-            ctx.update(_matching_view(session, asset, principal, gov, trl_cfg))
-            from ..diagnosis import diagnose_asset
-
-            ctx["diagnosis"] = diagnose_asset(session, asset, **diagnosis_cfgs)
+            ctx["error"] = error
+            ctx["mode"] = gov.mode
+            ctx["nav"] = "board"
+            ctx.update(asset_flow_context(session, asset, principal, _can, flow_cfgs))
             return _TEMPLATES.TemplateResponse(request, "asset.html", ctx)
         finally:
             session.close()
@@ -528,34 +574,6 @@ def create_app(
         return RedirectResponse(url="/", status_code=303)
 
     return app
-
-
-def _matching_view(session, asset, principal, gov, trl_cfg) -> dict:
-    """Assemble the need-matching section (T15): the two-axis routing SUGGESTION,
-    the dual-track company lists with per-company validation status, and the
-    inventor TRL status. Read-only — routing is computed in memory, not persisted."""
-    from ..db.models import Track
-    from ..matching import build_company_lists
-    from ..routing import compute_routing
-    from ..validation import latest_need_validation, latest_trl_check
-
-    routing = compute_routing(session, asset.id, trl_cfg=trl_cfg)
-    lists = build_company_lists(session, asset.id, principal=principal, governance=gov)
-
-    def _rows(entries, track):
-        out = []
-        for e in entries:
-            v = latest_need_validation(session, asset.id, e.company_id, track)
-            out.append({"e": e, "validation": v.outcome.value if v else None})
-        return out
-
-    return {
-        "routing": routing,
-        "customer_rows": _rows(lists.customer, Track.customer),
-        "producer_rows": _rows(lists.producer, Track.producer),
-        "trl": latest_trl_check(session, asset.id),
-        "has_matching": lists.total() > 0,
-    }
 
 
 def _review_reason(profile, low_evidence: bool) -> str | None:

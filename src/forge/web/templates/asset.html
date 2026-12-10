@@ -1,315 +1,418 @@
 {% extends "base.html" %}
 {% block title %}{{ asset.title or "asset" }} — FORGE{% endblock %}
 {% block content %}
-<p class="back"><a href="/">&larr; dashboard</a></p>
-<h2 style="font-size:19px;margin:0 0 2px">{{ asset.title or "(untitled)" }}</h2>
-<p class="muted" style="margin:0 0 18px">
-  {{ asset.asset_type.value }} · {{ asset.source_layer }} · legal status:
-  {{ asset.legal_status or "unknown" }}
+<p class="back"><a href="/">&larr; Pipeline</a></p>
+<h2 class="page">{{ asset.title or "(untitled)" }}</h2>
+<p class="muted" style="margin:0 0 12px">
+  {{ asset.asset_type.value.replace('_', ' ') }} · {{ asset.source_layer }} · legal status {{ asset.legal_status or "unknown" }}
+  {% if score and score.ventureability is not none %} · Engine score <strong>{{ "%.2f"|format(score.ventureability) }}</strong>{% if low_evidence %} (provisional){% endif %}{% endif %}
 </p>
-{% if note %}<div class="banner" style="background:#ecfdf5;border-color:#a7f3d0;color:#065f46;margin-bottom:16px">{{ note }}</div>{% endif %}
+
+{% if note %}<div class="flash good">{{ note }}</div>{% endif %}
+{% if error %}<div class="flash bad"><strong>Not yet:</strong> {{ error }}</div>{% endif %}
 {% if profile and 'curated' in profile.model %}
-<div class="banner" style="margin-bottom:16px">
-  <strong>Synthetic demo.</strong> The candidate markets below were <em>hand-written</em> to show
-  what the LLM application decomposition produces (no LLM key used); companies, ties and
-  validations are invented. Quotes are still verbatim spans of the asset's own text.
-</div>
+<div class="banner">Synthetic demo — candidate markets are hand-written stand-ins for the LLM; companies, ties and validations are invented.</div>
 {% elif profile and profile.model.startswith('offline') %}
-<div class="banner" style="margin-bottom:16px">
-  Profiled with the <strong>offline</strong> placeholder (no LLM key set): problem/
-  solution/applications are copied verbatim from the text, <em>not</em> reframed.
-  Set <code>FORGE_LLM_API_KEY</code> to have the LLM turn the claims into genuine
-  problem-space statements and application scenarios (still quote-grounded).
-</div>
+<div class="banner">Profiled with the offline placeholder (no LLM key): applications copy the asset's own wording and are not reframed into markets.</div>
 {% endif %}
 
-<!-- decision view (the committee's first read) --------------------------->
-{% if synthesis %}
-<div class="card" style="border-color:#bfdbfe;background:#f5f9ff">
-  <h2>Decision view <span class="muted" style="font-weight:400;font-size:12px">(engine's reading of the signals — analysis, not a fact; model {{ synthesis.model }})</span></h2>
-  <p style="font-size:16px;font-weight:600;margin:2px 0 8px">{{ synthesis.recommendation }}</p>
-  <p style="margin:0 0 10px">{{ synthesis.summary }}</p>
-  {% if synthesis.open_questions %}
-  <p style="font-weight:600;margin:0 0 4px">Open questions for the first sprint gate</p>
-  <ul style="margin:0 0 6px 18px;padding:0">
-    {% for q in synthesis.open_questions %}<li style="margin:3px 0">{{ q }}</li>{% endfor %}
-  </ul>
-  {% endif %}
-  <p class="src">Derived from the engine's own signals (score, routing, evidence below); humans decide.</p>
-</div>
-{% endif %}
-
-<!-- dormancy diagnosis: WHY is it sleeping? (diagnosis before therapy) ---->
-{% if diagnosis %}
-<div class="card" style="border-color:#fde68a;background:#fffdf5">
-  <h2>🩺 Why is it dormant?
-    <span class="muted" style="font-weight:400;font-size:12px">(diagnosis from stored signals — a hypothesis humans confirm; unknowns shown, never guessed)</span>
-  </h2>
-  <p style="font-weight:600;margin:2px 0 10px">{{ diagnosis.summary() }}</p>
-  {% for f in diagnosis.findings %}
-  <div style="margin:0 0 8px;padding:6px 8px;border-left:3px solid
-       {{ '#dc2626' if f.status.value == 'indicated' else ('#d4d4d8' if f.status.value == 'unknown' else '#16a34a') }}">
-    <span class="pill {{ 'reject' if f.status.value == 'indicated' else ('watch' if f.status.value == 'unknown' else 'sprint') }}">{{ f.status.value }}</span>
-    <strong>{{ f.label }}</strong> — <span class="muted">{{ f.detail }}</span>
-    {% if f.evidence %}<div class="src">← {{ f.evidence | join(" · ") }}</div>{% endif %}
-    {% if f.remedy %}<div style="margin-top:2px">💊 <em>Therapy (suggestion):</em> {{ f.remedy }}</div>{% endif %}
-    {% if f.question %}<div class="src" style="margin-top:2px">❓ To resolve: {{ f.question }}</div>{% endif %}
-  </div>
+<!-- where the asset is ----------------------------------------------------->
+<div class="stepper">
+  {% for s in steps %}
+  <div class="st {{ s.state }}"><span class="dot">{% if s.state == 'done' %}✓{% else %}{{ s.num }}{% endif %}</span>{{ s.name }}</div>
   {% endfor %}
-  <p class="src">Pushing an asset to market with an unresolved barrier is pointless — treat the disease first. Thresholds and therapies are config (<code>config/diagnosis.yaml</code>).</p>
 </div>
+{% if stage not in ('screen','map_adopters','validate','decide','execute') %}
+  <p><span class="pill {{ 'sprint' if stage == 'done' else 'park' }}">{{ stage_label }}</span></p>
 {% endif %}
 
-<!-- two-axis routing suggestion (need × TRL) ----------------------------->
-{% if routing %}
-<div class="card" style="border-color:#c7d2fe">
-  <h2>Routing suggestion
-    <span class="muted" style="font-weight:400;font-size:12px">(need × TRL — a suggestion the committee decides, NOT the score)</span>
-  </h2>
-  {% if routing.status.value == 'ready' %}
-    <p style="font-size:17px;font-weight:700;margin:2px 0 6px">
-      → {{ routing.suggested_route.value }}
-      <span class="muted" style="font-weight:400;font-size:13px">need: {{ routing.need_axis.value }} · TRL: {{ routing.trl_axis.value }}</span>
-    </p>
-  {% else %}
-    <p style="font-size:16px;font-weight:700;margin:2px 0 6px">⏳ pending</p>
-  {% endif %}
-  <p class="src">{{ routing.rationale }}</p>
+<!-- the one thing to do next ------------------------------------------------>
+<div class="nextbox">
+  <div class="who">Next · {{ action.who }}</div>
+  <div class="what">{{ action.what }}</div>
+  {% if action.due %}<div style="font-size:13px;color:{{ '#fca5a5' if action.overdue else '#cbd5e1' }}">{{ 'Overdue since' if action.overdue else 'Due' }} {{ action.due.isoformat() }}</div>{% endif %}
+  {% if action.blocked_by and stage != 'validate' %}<ul>{% for b in action.blocked_by %}<li>{{ b }}</li>{% endfor %}</ul>{% endif %}
+  {% if not can_act %}<div style="font-size:13px;color:#cbd5e1;margin-top:6px">Your role ({{ principal.role }}) can follow this asset but may not record this step.</div>{% endif %}
 </div>
-{% endif %}
 
-<!-- evidence-quality gate ------------------------------------------------->
-{% if low_evidence %}
-<div class="banner" style="background:#fef2f2;border-color:#fecaca;color:#991b1b;margin-bottom:16px">
-  <strong>⚠ Insufficient market evidence — provisional, needs human review.</strong>
-  The cross-referencing found little or no signal
-  {% if score %}(coverage {{ "%.0f"|format(score.coverage * 100) }}%, below the {{ "%.0f"|format(min_coverage * 100) }}% floor){% endif %},
-  so this is <em>not</em> a reliable score.
-  {% if review_reason %}<br>{{ review_reason }}{% else %}
-  This usually means the search ran on the asset's <em>technical</em> vocabulary
-  rather than <em>market/application</em> terms — an analyst should sharpen the
-  candidate markets before trusting any ranking.{% endif %}
-</div>
-{% endif %}
-
-<!-- ventureability ------------------------------------------------------->
-<div class="card">
-  <h2>Ventureability {% if low_evidence %}<span class="pill watch" style="font-weight:600">provisional</span>{% endif %}</h2>
-  {% if score %}
-    <p>
-      <span class="score" style="font-size:22px">
-        {% if score.ventureability is not none %}{{ "%.2f"|format(score.ventureability) }}{% else %}indeterminate{% endif %}
-      </span>
-      <span class="muted">coverage {{ "%.0f"|format(score.coverage * 100) }}%</span>
-      {% if score.routing %}<span class="muted" title="the streams' corroboration reading — not the route (see Routing suggestion)">market signal:</span> <span class="pill {{ score.routing }}">{{ score.routing }}</span>{% endif %}
-    </p>
-    {% for d in score.dimensions %}
-    <div class="dim">
-      <span class="name">{{ d.dimension }}</span>
-      {% if d.value is not none %}
-        <span class="bar"><span style="width:{{ (d.value * 100)|round(0,'floor') }}%"></span></span>
-        <span class="val">{{ "%.2f"|format(d.value) }}</span>
-      {% else %}
-        <span class="bar"></span><span class="val muted">n/a</span>
+<div class="card step" id="step">
+{# ======================= STEP 1 · SCREEN ======================= #}
+{% if stage == 'screen' %}
+  <h2>Step 1 · Screen — is it really dormant, and why?</h2>
+  <p class="muted">The Engine applies the published dormancy rules and proposes a reason for inactivity with its evidence.
+    The TTO confirms the real status, the rights and who holds the know-how — public information alone never proves dormancy.</p>
+  <div class="grid2">
+    <div>
+      <h3>Engine's screening</h3>
+      {% if dormancy %}
+        <p style="margin:0 0 4px">Dormancy rules: <strong>{{ dormancy.verdict() }}</strong></p>
+        <ul class="check" style="margin:0 0 8px 18px;padding:0;font-size:13px">
+          {% for c in dormancy.conditions %}<li><span class="{{ 'ok' if c.status.value == 'pass' else ('no' if c.status.value == 'fail' else 'muted') }}">{{ c.status.value }}</span> {{ c.name.replace('_',' ') }} — <span class="muted">{{ c.detail }}</span></li>{% endfor %}
+        </ul>
       {% endif %}
-      <span class="why">{{ d.rationale }}</span>
+      <p style="margin:10px 0 4px"><strong>Proposed reason for inactivity</strong></p>
+      {% if diagnosis.primary %}
+        <p style="margin:0">🩺 {{ diagnosis.primary.label }} — <span class="muted">{{ diagnosis.primary.detail }}</span></p>
+        {% if diagnosis.primary.evidence %}<p class="src" style="margin:2px 0">← {{ diagnosis.primary.evidence | join(" · ") }}</p>{% endif %}
+        {% if diagnosis.indicated | length > 1 %}
+          <p class="src" style="margin:4px 0">Also indicated: {% for f in diagnosis.indicated[1:] %}{{ f.label }}{% if not loop.last %}; {% endif %}{% endfor %}</p>
+        {% endif %}
+      {% else %}
+        <p class="muted" style="margin:0">No barrier indicated by stored signals.</p>
+      {% endif %}
+      {% if diagnosis.unknown %}<p class="src">{{ diagnosis.unknown | length }} possible reason(s) unknown — see the full diagnosis below.</p>{% endif %}
     </div>
-    {% endfor %}
-    <p class="src">Transparent weighted score (rule 2): every dimension shows its value and rationale; indeterminate dimensions are reported, never fabricated.</p>
-  {% else %}
-    <p class="muted">Not yet scored — run <code>forge pipeline</code> for this asset.</p>
-  {% endif %}
-</div>
-
-<!-- need matching: dual-track company lists + validation + TRL ----------->
-<div class="card">
-  <h2>Need matching
-    <span class="muted" style="font-weight:400;font-size:12px">(HYPOTHESES — never confirmed needs until a human validates, rule 4)</span>
-  </h2>
-  {% if trl %}
-    <p class="muted">Inventor TRL band: <strong>{{ trl.trl_band }}</strong> — from the inventor, not estimated (rule 5).</p>
-  {% else %}
-    <p class="muted">Inventor TRL: not provided yet — the engine only generates the micro-questionnaire (<code>forge trl-form</code>); the inventor answers.</p>
-  {% endif %}
-
-  {% if not has_matching %}
-    <p class="muted">No company hypotheses yet. Populate the graph (<code>forge graph-cordis</code>) then
-      <code>forge hypotheses {{ asset.id }} --generate</code>.</p>
-  {% else %}
-    {% for title, rows in [("Customer — firms that have the problem", customer_rows),
-                           ("Producer / licensee — firms that would make or sell it", producer_rows)] %}
-    <p style="font-weight:600;margin:12px 0 2px">{{ title }}</p>
-    {% if not rows %}<p class="muted" style="margin:0 0 4px">(none)</p>{% else %}
-    <table>
-      <thead><tr><th>Company</th><th>Graph tie</th><th>Strength</th><th>Validation</th><th>Hypothesis</th></tr></thead>
-      <tbody>
-        {% for r in rows %}
-        <tr>
-          <td>{% if r.e.related %}★ {% endif %}{{ r.e.name }}
-            {% if r.e.has_contact is not none %}<br><span class="pill">{{ 'contact on file' if r.e.has_contact else 'no contact' }}</span>{% endif %}</td>
-          <td class="src">{{ r.e.relationship_types | join(", ") or "—" }} (L{{ r.e.source_layers | join(",") }})</td>
-          <td>{{ r.e.strength }}</td>
-          <td>{% if r.validation %}<span class="pill {{ 'sprint' if r.validation == 'need_confirmed' else ('reject' if r.validation == 'need_denied' else 'watch') }}">{{ r.validation }}</span>{% else %}<span class="muted">unvalidated</span>{% endif %}</td>
-          <td class="src">{{ r.e.hypothesis }}</td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+    <div>
+      <h3>TTO confirmation</h3>
+      {% if screening %}
+        <p style="margin:0 0 6px;font-size:13.5px">Last check by {{ screening.checked_by }} ({{ screening.checked_at.date().isoformat() }}):
+          {{ DORMANCY_STATUSES[screening.dormancy_status] }} · {{ RIGHTS_STATUSES[screening.rights_status] }} ·
+          know-how: {{ screening.know_how_holder or "—" }} · reason: {{ barrier_labels.get(screening.inactivity_reason, screening.inactivity_reason) }}
+          ({{ screening.reason_source.replace('_', ' ') }})</p>
+      {% endif %}
+      {% if can.screen %}
+      <form class="form" method="post" action="/asset/{{ asset.id }}/flow/screening">
+        <label>Status</label>
+        <select name="dormancy_status">{% for k, v in DORMANCY_STATUSES.items() %}<option value="{{ k }}" {{ 'selected' if screening and screening.dormancy_status == k }}>{{ v }}</option>{% endfor %}</select>
+        <label>Rights</label>
+        <select name="rights_status">{% for k, v in RIGHTS_STATUSES.items() %}<option value="{{ k }}" {{ 'selected' if (screening and screening.rights_status == k) or (not screening and k == 'unknown') }}>{{ v }}</option>{% endfor %}</select>
+        <label>Who holds the know-how <span class="hint">(the person able to explain the result)</span></label>
+        <input type="text" name="know_how_holder" value="{{ screening.know_how_holder if screening and screening.know_how_holder else '' }}" placeholder="e.g. Prof. A. Rossi">
+        <label>Reason for inactivity <span class="hint">(confirm the Engine's proposal or correct it)</span></label>
+        {% set chosen = screening.inactivity_reason if screening else (diagnosis.primary.barrier if diagnosis.primary else 'unknown') %}
+        <select name="inactivity_reason">
+          {% for k, v in barrier_labels.items() %}<option value="{{ k }}" {{ 'selected' if chosen == k }}>{{ v }}{% if diagnosis.primary and diagnosis.primary.barrier == k %} — Engine's proposal{% endif %}</option>{% endfor %}
+          <option value="other" {{ 'selected' if chosen == 'other' }}>Other (explain in the note)</option>
+          <option value="unknown" {{ 'selected' if chosen == 'unknown' }}>Unknown — stays open until checked</option>
+        </select>
+        <input type="hidden" name="engine_reason" value="{{ diagnosis.primary.barrier if diagnosis.primary else '' }}">
+        <label>Note</label>
+        <textarea name="note"></textarea>
+        <div class="actions"><button type="submit" data-busy="Saving…">Save TTO check</button></div>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+  <div class="actions" style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">
+    {% if gate and gate.ok and can.screen %}
+    <form method="post" action="/asset/{{ asset.id }}/flow/advance"><button type="submit">Shortlist → Step 2: Map adopters</button></form>
     {% endif %}
-    {% endfor %}
-    <p class="src">Related firms (★) rank first. A hypothesis stays a hypothesis until a human validation confirms it (rule 4); contact details stay hidden unless your role permits (rule: GDPR).</p>
-  {% endif %}
-</div>
+    {% if screening and screening.dormancy_status in ('active_development', 'non_commercial') and can.screen %}
+    <form method="post" action="/asset/{{ asset.id }}/flow/exclude"><button type="submit" class="secondary">Not dormant — take out of the pipeline</button></form>
+    {% endif %}
+  </div>
 
-<!-- dormancy ------------------------------------------------------------->
-{% if dormancy %}
-<div class="card">
-  <h2>Dormancy — {{ dormancy.verdict() }}</h2>
-  <p class="muted">as of {{ dormancy.as_of.isoformat() }}</p>
-  {% for c in dormancy.conditions %}
-    <div class="dim">
-      <span class="name">{{ c.name }}</span>
-      <span class="pill {{ 'sprint' if c.status.value == 'pass' else ('reject' if c.status.value == 'fail' else 'watch') }}">{{ c.status.value }}</span>
-      <span class="why">{{ c.detail }}</span>
+{# ======================= STEP 2 · MAP ADOPTERS ======================= #}
+{% elif stage == 'map_adopters' %}
+  <h2>Step 2 · Map adopters — who has the problem, who could make it?</h2>
+  <p class="muted">For each candidate application the Engine proposes two named lists, starting from companies the university already knows (★).
+    They are hypotheses to test in interviews, not confirmed needs.</p>
+  {% include "_applications.html" %}
+  {% include "_lists.html" %}
+  <div class="actions" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+    {% if can.match %}
+    <form method="post" action="/asset/{{ asset.id }}/flow/match"><button type="submit" class="secondary" data-busy="Matching…">↻ Generate / refresh adopter lists</button></form>
+    {% endif %}
+    {% if gate and gate.ok and can.match %}
+    <form method="post" action="/asset/{{ asset.id }}/flow/advance"><button type="submit">Start interviews → Step 3: Validate</button></form>
+    {% endif %}
+  </div>
+
+{# ======================= STEP 3 · VALIDATE ======================= #}
+{% elif stage == 'validate' %}
+  <h2>Step 3 · Validate — the fit gate</h2>
+  <p class="muted">Speak directly with a named adopter. Only a complete, dated fit record of a need the company itself confirms passes the gate —
+    general interest, patent citations or AI-generated needs are not enough.</p>
+  <div class="{{ 'flash good' if fit_gate.ok else 'flash bad' }}" style="margin-top:4px">
+    {% if fit_gate.ok %}<strong>✓ Fit gate passed</strong> — a named adopter confirmed the need.
+    {% else %}<strong>✗ Fit gate not passed yet</strong>
+      <ul style="margin:4px 0 0 18px;padding:0">{% for r in fit_gate.reasons %}<li>{{ r }}</li>{% endfor %}</ul>{% endif %}
+  </div>
+  {% if fits %}
+  <h3>Interviews so far</h3>
+  <table>
+    <thead><tr><th>Adopter</th><th>Role</th><th>Outcome</th><th>Interview</th><th>Fit record</th></tr></thead>
+    <tbody>
+      {% for v, missing in fits %}
+      <tr>
+        <td>{{ v.company.name }}</td><td>{{ (v.adopter_role or v.track.value).replace('_',' ') }}</td>
+        <td><span class="pill {{ 'sprint' if v.outcome.value == 'need_confirmed' else ('reject' if v.outcome.value == 'need_denied' else 'watch') }}">{{ v.outcome.value.replace('_',' ') }}</span></td>
+        <td class="nw">{{ v.interview_date.isoformat() if v.interview_date else '—' }}</td>
+        <td>{% if not missing %}<span class="ok">✓ complete</span>{% else %}<span class="src">{{ missing | join('; ') }}</span>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+
+  {% if can.validate %}
+  <details {{ 'open' if not fits else '' }} style="margin-top:14px">
+  <summary style="cursor:pointer;font-weight:600">+ Record an adopter interview (fit record)</summary>
+  <form class="form" method="post" action="/asset/{{ asset.id }}/flow/fit">
+    <div class="grid2">
+      <div>
+        <label>Adopter</label>
+        <select name="company_id">
+          {% if adopter_companies %}<optgroup label="Named adopters (Step 2)">{% for c in adopter_companies %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</optgroup>{% endif %}
+          {% if other_companies %}<optgroup label="Other companies in the graph">{% for c in other_companies %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</optgroup>{% endif %}
+        </select>
+      </div>
+      <div><label>Their likely role</label>
+        <select name="adopter_role">{% for r in ADOPTER_ROLES %}<option value="{{ r }}">{{ r.replace('_',' ') }}</option>{% endfor %}</select></div>
+      <div><label>Outcome</label>
+        <select name="outcome"><option value="need_confirmed">Need confirmed</option><option value="need_denied">Need denied</option><option value="no_response">No response</option></select></div>
+      <div><label>Interview date</label><input type="date" name="interview_date" value="{{ today.isoformat() }}"></div>
+      <div><label>Interviewee <span class="hint">(role only — names stay in the restricted contact register)</span></label><input type="text" name="interviewee_role" placeholder="e.g. Head of operations"></div>
+      <div><label>{{ REQUIRED_FIELDS['decision_maker'] | capitalize }}</label><input type="text" name="decision_maker" placeholder="e.g. CTO"></div>
     </div>
-  {% endfor %}
-</div>
-{% endif %}
-
-<!-- profile (search basis — internal, not the committee deliverable) ----->
-{% if profile %}
-<div class="card">
-  <details>
-  <summary style="cursor:pointer;font-weight:600">Search basis — raw profile
-    <span class="muted" style="font-weight:400;font-size:12px">(internal: the problem/solution and market hypotheses used to drive the streams; model {{ profile.model }})</span>
-  </summary>
-  <p class="src" style="margin:8px 0 4px">This is the engine's <em>input</em>, not the committee's answer: it reframes the asset to generate market queries. What matters for a decision is the evidence and routing above — not this paraphrase.</p>
-  {% if profile.technology_summary %}<p><strong>Technology.</strong> {{ profile.technology_summary }}</p>{% endif %}
-  {% if profile.candidate_applications %}
-  <p style="font-weight:600;margin:8px 0 2px">Candidate markets (application decomposition)</p>
-  <table>
-    <thead><tr><th>Market</th><th>End customer</th><th>Use case</th><th>Industry search terms</th></tr></thead>
-    <tbody>
-      {% for a in profile.candidate_applications %}
-      <tr>
-        <td>{{ a.application }}</td>
-        <td class="muted">{{ a.end_customer or "—" }}</td>
-        <td class="muted">{{ a.use_case or "—" }}</td>
-        <td class="src">{{ (a.industry_terms or []) | join(", ") }}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  {% endif %}
-  {% set quotes = {} %}
-  {% for g in profile.grounding %}{% if quotes.update({g.field_name: g}) %}{% endif %}{% endfor %}
-  <p><strong>Problem.</strong> {{ profile.problem }}</p>
-  {% if quotes.get('problem') %}<div class="quote">“{{ quotes['problem'].supporting_quote }}”<div class="src">— asset.{{ quotes['problem'].source_field }}</div></div>{% endif %}
-  <p><strong>Solution.</strong> {{ profile.solution }}</p>
-  {% if quotes.get('solution') %}<div class="quote">“{{ quotes['solution'].supporting_quote }}”<div class="src">— asset.{{ quotes['solution'].source_field }}</div></div>{% endif %}
-  {% for app in profile.applications %}
-    <p><strong>Application.</strong> {{ app }}</p>
-    {% if quotes.get('application[' ~ loop.index0 ~ ']') %}<div class="quote">“{{ quotes['application[' ~ loop.index0 ~ ']'].supporting_quote }}”<div class="src">— asset.{{ quotes['application[' ~ loop.index0 ~ ']'].source_field }}</div></div>{% endif %}
-  {% endfor %}
-  <p class="src">Market query terms (drive the streams): {{ profile.query_terms | join(", ") }}</p>
-  </details>
-</div>
-{% endif %}
-
-<!-- evidence ------------------------------------------------------------->
-<div class="card">
-  <h2>Cross-stream evidence <span class="muted" style="font-weight:400;font-size:12px">({{ evidence|length }} signal{{ '' if evidence|length == 1 else 's' }})</span></h2>
-  {% if not evidence %}
-    <p class="muted">No cross-stream signals stored (the market queries matched nothing; S2 patents need a free EPO key — S1 funding runs on the synthetic mock by default).</p>
-  {% else %}
-  <table>
-    <thead><tr><th>Stream</th><th>Strength</th><th>Snippet</th><th>Source (provenance)</th></tr></thead>
-    <tbody>
-      {% for e in evidence %}
-      <tr>
-        <td>{{ e.stream or "—" }}</td>
-        <td class="score">{% if e.match_strength is not none %}{{ "%.2f"|format(e.match_strength) }}{% else %}—{% endif %}</td>
-        <td>{{ e.snippet or "" }}</td>
-        <td class="src">{{ e.source.source_type }}:{{ e.source.locator }}<br><span class="pill">{{ e.source.licence.value }}</span></td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  {% endif %}
-</div>
-
-<!-- provenance ----------------------------------------------------------->
-<div class="card">
-  <h2>Field provenance <span class="muted" style="font-weight:400;font-size:12px">(no source → no claim, rule 1)</span></h2>
-  <table>
-    <thead><tr><th>Field</th><th>Source</th><th>Licence</th></tr></thead>
-    <tbody>
-      {% for p in provenance %}
-      <tr><td>{{ p.field_name }}</td><td class="src">{{ p.source.source_type }}:{{ p.source.locator }}</td><td><span class="pill">{{ p.source.licence.value }}</span></td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
-</div>
-
-<!-- decision / outcome --------------------------------------------------->
-<div class="card">
-  <h2>Committee decision</h2>
-  {% if decision %}
-    <p>Latest: <span class="pill {{ decision.decision.value }}">{{ decision.decision.value }}</span>
-       by {{ decision.decided_by }} on {{ decision.decided_at.date().isoformat() }}
-       {% if decision.rationale %}<br><span class="muted">{{ decision.rationale }}</span>{% endif %}</p>
-  {% else %}
-    <p class="muted">No decision recorded yet.</p>
-  {% endif %}
-
-  {% if can_decide %}
-  <form class="inline" method="post" action="/asset/{{ asset.id }}/decide">
-    <select name="decision">
-      {% for d in decision_types %}<option value="{{ d.name }}">{{ d.value }}</option>{% endfor %}
-    </select>
-    <input name="decided_by" placeholder="decided by" value="{{ principal.name }}">
-    <input name="rationale" placeholder="rationale (optional)" style="flex:1;min-width:180px">
-    <button type="submit">Record decision</button>
+    {% for name in ('problem','current_alternative','consequence','performance_required','why_asset_fits') %}
+      <label>{{ REQUIRED_FIELDS[name] | capitalize }}</label><textarea name="{{ name }}"></textarea>
+    {% endfor %}
+    <label>Technical gaps that remain <span class="hint">(write "none" if there are none — gaps point to further development)</span></label><textarea name="technical_gaps"></textarea>
+    <div class="row">
+      <label style="margin:0"><input type="checkbox" name="company_confirmed"> The company confirmed this summary</label>
+    </div>
+    <div class="row" style="font-size:13px">Separately, the company can:
+      <label style="margin:0;font-weight:400"><input type="checkbox" name="can_trial"> trial it</label>
+      <label style="margin:0;font-weight:400"><input type="checkbox" name="can_buy"> buy it</label>
+      <label style="margin:0;font-weight:400"><input type="checkbox" name="can_license"> license it</label>
+    </div>
+    <div class="actions"><button type="submit" data-busy="Saving…">Save fit record</button></div>
   </form>
-  {% else %}
-    <p class="banner">Acting role <strong>{{ principal.role }}</strong> may not record decisions.</p>
-  {% endif %}
-</div>
-
-<div class="card">
-  <h2>Realised outcome</h2>
-  {% if outcome %}
-    <p>Latest: <strong>{{ outcome.outcome.value }}</strong> by {{ outcome.recorded_by }}
-       on {{ outcome.recorded_at.date().isoformat() }}
-       {% if outcome.notes %}<br><span class="muted">{{ outcome.notes }}</span>{% endif %}</p>
-  {% else %}
-    <p class="muted">No outcome recorded yet.</p>
+  </details>
   {% endif %}
 
-  {% if can_record_outcome %}
+  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px">
+    {% if fit_gate.ok and can.validate %}
+    <form method="post" action="/asset/{{ asset.id }}/flow/advance"><button type="submit">Fit gate passed → Step 4: committee</button></form>
+    {% endif %}
+  </div>
+  {% if can.validate %}
+  <details style="margin-top:12px">
+    <summary style="cursor:pointer;font-weight:600">No adopter confirms? Park or watch-list with a condition</summary>
+    {% include "_park_form.html" %}
+  </details>
+  {% endif %}
+  <h3>Who to interview</h3>
+  {% include "_lists.html" %}
+
+{# ======================= STEP 4 · DECIDE ======================= #}
+{% elif stage == 'decide' %}
+  <h2>Step 4 · Decide — the committee chooses the path</h2>
+  <p class="muted">Two questions: what evidence or development is needed before a transaction is justified, and is an existing or a new company
+    the right vehicle? The Engine pre-fills the matrix from the fit records and the inventor's TRL band — the committee decides.</p>
+  <div class="matrix">
+    <div class="h"></div><div class="h">Existing company</div><div class="h">New company</div>
+    {% for rd in ('ready', 'development') %}
+      <div class="h">{{ READINESS_LABELS[rd] }}</div>
+      {% for vh in ('existing', 'new') %}
+        {% set p = MATRIX[(vh, rd)] %}
+        <div class="cell {{ 'sugg' if routing.suggested_path == p }}">
+          <b>{{ PATH_LABELS[p] }}{% if routing.suggested_path == p %} · Engine's suggestion{% endif %}</b>
+          {{ SPRINT_SPECS[p].duration_days }} days → {{ SPRINT_SPECS[p].output }}
+        </div>
+      {% endfor %}
+    {% endfor %}
+  </div>
+  <p style="margin:6px 0 2px"><strong>{{ routing.rationale }}</strong></p>
+  <ul style="margin:0 0 6px 18px;padding:0;font-size:13.5px">{% for r in routing.reasons %}<li>{{ r }}</li>{% endfor %}</ul>
+  {% if synthesis %}<p class="src">Engine's reading: {{ synthesis.recommendation }}</p>{% endif %}
+  {% if not trl %}{% include "_trl_form.html" %}{% endif %}
+
+  {% if can.decide %}
+  <form class="form" method="post" action="/asset/{{ asset.id }}/flow/committee" style="margin-top:12px">
+    <label>Committee decision</label>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 16px;font-size:14px">
+      {% for p in ('licensing_sprint','venture_sprint','codevelopment_sprint','maturation_sprint','direct_licensing','park','watch','release') %}
+      <label style="margin:0;font-weight:400"><input type="radio" name="path" value="{{ p }}" {{ 'checked' if routing.suggested_path == p }}> {{ PATH_LABELS[p] }}</label>
+      {% endfor %}
+    </div>
+    <div class="grid2">
+      <div><label>Sprint lead <span class="hint">(the committee names the responsible person)</span></label><input type="text" name="sprint_lead" placeholder="e.g. M. Bianchi (TTO)"></div>
+      <div><label>Rationale</label><input type="text" name="rationale"></div>
+      <div><label>Condition for reconsideration <span class="hint">(park / watch)</span></label><input type="text" name="condition"></div>
+      <div><label>Approved by <span class="hint">(release only — university approval)</span></label><input type="text" name="approved_by"></div>
+    </div>
+    <div class="actions"><button type="submit" data-busy="Recording…">Record committee decision</button></div>
+  </form>
+  <details style="margin-top:10px"><summary style="cursor:pointer">Send back to validation</summary>
+    <form class="form" method="post" action="/asset/{{ asset.id }}/flow/send-back">
+      <input type="hidden" name="to" value="validate"><label>What is missing</label><input type="text" name="note">
+      <div class="actions"><button type="submit" class="secondary">Send back</button></div>
+    </form>
+  </details>
+  {% endif %}
+
+{# ======================= STEP 5 · EXECUTE ======================= #}
+{% elif stage == 'execute' and sprint %}
+  <h2>Step 5 · Execute — {{ sprint_spec.label if sprint_spec else sprint.path }}</h2>
+  <p class="muted">Lead <strong>{{ sprint.lead }}</strong> · started {{ sprint.started_on.isoformat() }} · ends {{ sprint.due_on.isoformat() }} ·
+    one defined output: <strong>{{ sprint.expected_output }}</strong>. At every gate the case can continue, change route or stop — there is no rejection quota.</p>
+  <ul class="gates">
+    {% for g in sprint.gates %}
+    <li>
+      <span class="s">{% if g.status == 'passed' %}<span class="ok">✓ passed</span>{% elif g.status == 'pending' %}{% if g.due_on < today %}<span class="no">overdue</span>{% else %}○ pending{% endif %}{% else %}<span class="muted">{{ g.status }}</span>{% endif %}</span>
+      <span class="d">{{ g.due_on.isoformat() }}</span>
+      <span>{{ g.name }}{% if g.note %}<br><span class="src">{{ g.note }}</span>{% endif %}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% if can.run_sprint and sprint_next_gate %}
+  {% set last = sprint_next_gate.seq == (sprint.gates | map(attribute='seq') | max) %}
+  <form class="form" method="post" action="/asset/{{ asset.id }}/flow/sprint">
+    <label>Next gate: {{ sprint_next_gate.name }}</label>
+    <input type="text" name="note" placeholder="What happened at this gate (required to stop or change route)">
+    {% if last %}<label>Output achieved <span class="hint">(required to complete)</span></label><input type="text" name="output" placeholder="e.g. option agreement signed with …">{% endif %}
+    <div class="actions">
+      <button type="submit" name="action" value="pass">{{ 'Complete sprint' if last else 'Gate passed' }}</button>
+      <button type="submit" name="action" value="reroute" class="secondary">Change route (back to committee)</button>
+      <button type="submit" name="action" value="stop" class="secondary">Stop (park)</button>
+    </div>
+  </form>
+  {% endif %}
+
+{# ======================= OFF THE FLOW ======================= #}
+{% elif stage == 'done' %}
+  <h2>Completed</h2>
+  {% if sprint %}<p>{{ sprint_spec.label if sprint_spec else sprint.path }} delivered: <strong>{{ sprint.output }}</strong> ({{ sprint.ended_on.isoformat() if sprint.ended_on else '' }}).</p>{% endif %}
+  <h3>Realised outcome</h3>
+  {% if outcome %}<p>Latest: <strong>{{ outcome.outcome.value }}</strong> by {{ outcome.recorded_by }} on {{ outcome.recorded_at.date().isoformat() }}</p>{% endif %}
+  {% if can.record_outcome %}
   <form class="inline" method="post" action="/asset/{{ asset.id }}/outcome">
-    <select name="outcome">
-      {% for o in outcome_types %}<option value="{{ o.name }}">{{ o.value }}</option>{% endfor %}
-    </select>
-    <input name="recorded_by" placeholder="recorded by" value="{{ principal.name }}">
-    <input name="notes" placeholder="notes (optional)" style="flex:1;min-width:180px">
+    <select name="outcome">{% for o in outcome_types %}<option value="{{ o.name }}">{{ o.value }}</option>{% endfor %}</select>
+    <input name="recorded_by" value="{{ principal.name }}"><input name="notes" placeholder="notes (optional)" style="flex:1;min-width:180px">
     <button type="submit" class="secondary">Record outcome</button>
   </form>
-  {% else %}
-    <p class="banner">Acting role <strong>{{ principal.role }}</strong> may not record outcomes.</p>
+  <p class="src">Outcomes are compared with the Engine's scores and decisions after each committee meeting (Learn).</p>
   {% endif %}
+{% elif stage in ('parked', 'watch') %}
+  <h2>{{ stage_label }}</h2>
+  {% if park_record %}
+  <table>
+    <tr><th style="width:200px">Reason</th><td>{{ park_record.reason }}</td></tr>
+    <tr><th>Condition to reopen</th><td>{{ park_record.condition or '—' }}</td></tr>
+    <tr><th>Review date</th><td>{{ park_record.review_date.isoformat() if park_record.review_date else '—' }}{% if park_record.watch_until %} · watch capped at {{ park_record.watch_until.isoformat() }}{% endif %}</td></tr>
+    <tr><th>Owner</th><td>{{ park_record.owner or park_record.created_by }}</td></tr>
+  </table>
+  {% endif %}
+  {% if can.validate %}
+  <form class="form" method="post" action="/asset/{{ asset.id }}/flow/reopen" style="margin-top:12px">
+    <label>New evidence that meets the condition <span class="hint">(returns the asset to the fit gate)</span></label>
+    <input type="text" name="new_evidence">
+    <div class="actions"><button type="submit">Reopen at the fit gate</button></div>
+  </form>
+  {% endif %}
+{% else %}
+  <h2>{{ stage_label }}</h2>
+  {% if park_record %}<p>{{ park_record.reason }}{% if park_record.approved_by %} — approved by {{ park_record.approved_by }}{% endif %}</p>{% endif %}
+{% endif %}
 </div>
 
-{% if can_delete %}
-<!-- remove from pipeline (destructive) ----------------------------------->
-<div class="card" style="border-color:#fecaca">
-  <h2 style="color:#991b1b">Remove from pipeline</h2>
-  <p class="muted" style="margin:0 0 8px">Permanently deletes this asset and everything derived from it (profile, evidence, score, synthesis, decisions, outcomes). Cannot be undone.</p>
-  <form method="post" action="/asset/{{ asset.id }}/delete"
-        onsubmit="return confirm('Delete this asset and all its derived data? This cannot be undone.');">
-    <button type="submit" data-busy="Deleting…"
-            style="background:#b42318;border-color:#b42318">Delete asset</button>
-  </form>
+<!-- inventor TRL: asked early, never estimated ---------------------------->
+{% if stage in ('screen', 'map_adopters', 'validate') %}
+<div class="card">
+  <h2>Inventor TRL micro-check <span class="muted" style="font-weight:400;font-size:12px">(asked early; the Engine never estimates TRL)</span></h2>
+  {% if trl %}<p style="margin:0">Inventor band <strong>{{ trl.trl_band }}</strong> — recorded {{ trl.recorded_at.date().isoformat() }} by {{ trl.recorded_by }}.</p>
+  {% else %}{% include "_trl_form.html" %}{% endif %}
 </div>
 {% endif %}
+
+<!-- the record of earlier steps -------------------------------------------->
+{% if history %}
+<div class="card">
+  <h2>Decision log</h2>
+  <table>
+    <thead><tr><th>When</th><th>Move</th><th>By</th><th>Why</th></tr></thead>
+    <tbody>
+      {% for e in history | reverse %}
+      <tr><td class="src">{{ e.at.strftime('%Y-%m-%d %H:%M') }}</td><td>{{ (e.from_stage or '—').replace('_',' ') }} → <strong>{{ e.to_stage.replace('_',' ') }}</strong></td><td>{{ e.actor }}</td><td class="muted">{{ e.note or '' }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<!-- appendix: the Engine's evidence (collapsed) ---------------------------->
+<div class="card">
+<details class="appendix">
+<summary>See grounding — Engine score, full diagnosis, evidence and sources</summary>
+
+{% if synthesis %}
+<h3>Engine's reading <span class="muted" style="font-weight:400">(analysis, not a fact; {{ synthesis.model }})</span></h3>
+<p style="margin:0 0 4px"><strong>{{ synthesis.recommendation }}</strong></p>
+<p style="margin:0 0 6px">{{ synthesis.summary }}</p>
+{% if synthesis.open_questions %}<p style="margin:6px 0 2px"><strong>Open questions for Day-0</strong></p>
+<ul style="margin:0 0 6px 18px;padding:0">{% for q in synthesis.open_questions %}<li>{{ q }}</li>{% endfor %}</ul>{% endif %}
+{% endif %}
+
+{% if dormancy and stage != 'screen' %}
+<h3>Dormancy rules — {{ dormancy.verdict() }}</h3>
+<ul class="check" style="margin:0 0 6px 18px;padding:0;font-size:13px">
+  {% for c in dormancy.conditions %}<li><span class="{{ 'ok' if c.status.value == 'pass' else ('no' if c.status.value == 'fail' else 'muted') }}">{{ c.status.value }}</span> {{ c.name.replace('_',' ') }} — <span class="muted">{{ c.detail }}</span></li>{% endfor %}
+</ul>
+{% endif %}
+
+<h3>Ventureability {% if low_evidence %}<span class="pill watch">provisional</span>{% endif %}</h3>
+{% if low_evidence %}<p class="banner">Insufficient market evidence — this score needs human review.{% if review_reason %} {{ review_reason }}{% endif %}</p>{% endif %}
+{% if score %}
+  <p><span class="score" style="font-size:20px">{% if score.ventureability is not none %}{{ "%.2f"|format(score.ventureability) }}{% else %}indeterminate{% endif %}</span>
+     <span class="muted">coverage {{ "%.0f"|format(score.coverage * 100) }}%{% if score.routing %} · market signal {{ score.routing }}{% endif %}</span></p>
+  {% for d in score.dimensions %}
+  <div class="dim"><span class="name">{{ d.dimension }}</span>
+    {% if d.value is not none %}<span class="bar"><span style="width:{{ (d.value * 100)|round(0,'floor') }}%"></span></span><span class="val">{{ "%.2f"|format(d.value) }}</span>
+    {% else %}<span class="bar"></span><span class="val muted">n/a</span>{% endif %}
+    <span class="why">{{ d.rationale }}</span></div>
+  {% endfor %}
+{% else %}<p class="muted">Not yet scored.</p>{% endif %}
+
+<h3>🩺 Why is it dormant? — full diagnosis</h3>
+<p style="margin:0 0 6px">{{ diagnosis.summary() }}</p>
+{% for f in diagnosis.findings %}
+<div style="margin:0 0 6px;padding:4px 8px;border-left:3px solid {{ '#dc2626' if f.status.value == 'indicated' else ('#d4d4d8' if f.status.value == 'unknown' else '#16a34a') }};font-size:13.5px">
+  <span class="pill {{ 'reject' if f.status.value == 'indicated' else ('watch' if f.status.value == 'unknown' else 'sprint') }}">{{ f.status.value }}</span>
+  <strong>{{ f.label }}</strong> — <span class="muted">{{ f.detail }}</span>
+  {% if f.evidence %}<div class="src">← {{ f.evidence | join(" · ") }}</div>{% endif %}
+  {% if f.remedy %}<div>💊 {{ f.remedy }}</div>{% endif %}
+  {% if f.question %}<div class="src">❓ {{ f.question }}</div>{% endif %}
+</div>
+{% endfor %}
+
+{% if stage not in ('map_adopters', 'validate') %}
+<h3>Candidate markets and adopters</h3>
+{% include "_applications.html" %}
+{% include "_lists.html" %}
+{% endif %}
+
+<h3>Cross-stream evidence ({{ evidence | length }})</h3>
+{% if evidence %}
+<table>
+  <thead><tr><th>Stream</th><th>Strength</th><th>Snippet</th><th>Source</th></tr></thead>
+  <tbody>{% for e in evidence %}<tr><td>{{ e.stream }}</td><td class="score">{% if e.match_strength is not none %}{{ "%.2f"|format(e.match_strength) }}{% endif %}</td><td>{{ e.snippet }}</td><td class="src">{{ e.source.source_type }}:{{ e.source.locator }} · {{ e.source.licence.value }}</td></tr>{% endfor %}</tbody>
+</table>
+{% else %}<p class="muted">No cross-stream signals stored.</p>{% endif %}
+
+<h3>Field provenance <span class="muted" style="font-weight:400">(no source → no claim)</span></h3>
+<table>
+  <thead><tr><th>Field</th><th>Source</th><th>Licence</th></tr></thead>
+  <tbody>{% for p in provenance %}<tr><td>{{ p.field_name }}</td><td class="src">{{ p.source.source_type }}:{{ p.source.locator }}</td><td>{{ p.source.licence.value }}</td></tr>{% endfor %}</tbody>
+</table>
+
+{% if profile %}
+<h3>Search basis — raw profile <span class="muted" style="font-weight:400">(the Engine's input, model {{ profile.model }})</span></h3>
+{% set quotes = {} %}{% for g in profile.grounding %}{% if quotes.update({g.field_name: g}) %}{% endif %}{% endfor %}
+<p style="margin:0"><strong>Problem.</strong> {{ profile.problem }}</p>
+{% if quotes.get('problem') %}<div class="quote">“{{ quotes['problem'].supporting_quote }}”<div class="src">— asset.{{ quotes['problem'].source_field }}</div></div>{% endif %}
+<p style="margin:6px 0 0"><strong>Solution.</strong> {{ profile.solution }}</p>
+{% if quotes.get('solution') %}<div class="quote">“{{ quotes['solution'].supporting_quote }}”<div class="src">— asset.{{ quotes['solution'].source_field }}</div></div>{% endif %}
+<p class="src">Query terms: {{ profile.query_terms | join(", ") }}</p>
+{% endif %}
+
+{% if can.delete_asset %}
+<h3 style="color:#991b1b">Remove from FORGE</h3>
+<form method="post" action="/asset/{{ asset.id }}/delete" onsubmit="return confirm('Delete this asset and all its derived data? This cannot be undone.');">
+  <button type="submit" data-busy="Deleting…" style="background:#b42318;border-color:#b42318">Delete asset</button>
+</form>
+{% endif %}
+</details>
+</div>
 {% endblock %}

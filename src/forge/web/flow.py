@@ -1,0 +1,315 @@
+"""Web layer for the five-step flow: the asset-page context and one POST action
+per step. Every action redirects back to the asset page with a plain-language
+note (what happened) or error (exactly what is missing) — the UI never hides why
+a step cannot move.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import date
+from urllib.parse import quote
+
+from fastapi import FastAPI, Form, HTTPException
+from fastapi.responses import RedirectResponse
+
+from ..governance import AuthorizationError, authorize
+
+STEP_PERMISSION = {"screen": "screen", "map_adopters": "match", "validate": "validate"}
+# The permission needed to act on an asset in each stage (for the "your role" notice).
+ACT_PERMISSION = dict(STEP_PERMISSION, decide="decide", execute="run_sprint", parked="validate",
+                      watch="validate", done="record_outcome")
+
+
+def _parse_date(value: str | None) -> date | None:
+    try:
+        return date.fromisoformat(value) if value else None
+    except ValueError:
+        return None
+
+
+def _yes(value: str | None) -> bool | None:
+    return True if value in ("on", "yes", "true", "1") else None
+
+
+def stepper(session, asset_id, stage: str) -> list[dict]:
+    """The 1-5 step indicator: done / current / todo (off-flow: up to the furthest
+    step the asset reached)."""
+    from ..workflow import FLOW, STAGE_LABELS, stage_history
+
+    steps = FLOW[:5]
+    if stage in steps:
+        reached = steps.index(stage)
+    elif stage == "done":
+        reached = len(steps)
+    else:
+        seen = [steps.index(e.from_stage) for e in stage_history(session, asset_id)
+                if e.from_stage in steps]
+        reached = max(seen) if seen else 0
+    out = []
+    for i, key in enumerate(steps):
+        state = "done" if i < reached else ("current" if i == reached and stage in steps else "todo")
+        if stage not in steps and stage != "done" and i == reached:
+            state = "stopped"
+        num, _, name = STAGE_LABELS[key].partition(" · ")
+        out.append({"key": key, "num": num, "name": name, "state": state})
+    return out
+
+
+def asset_flow_context(session, asset, principal, can, cfgs: dict, *, today: date | None = None) -> dict:
+    """Everything the stepper page needs for one asset."""
+    from ..db.models import Company
+    from ..diagnosis import diagnose_asset
+    from ..fit import ADOPTER_ROLES, REQUIRED_FIELDS, fit_gate, latest_fits, missing_for_gate
+    from ..matching import build_company_lists, get_need_hypotheses
+    from ..routing import MATRIX, PATH_LABELS, READINESS_LABELS, VEHICLE_LABELS, compute_routing
+    from ..sprints import current_sprint, load_sprints_config, next_gate
+    from ..validation import build_questionnaire, latest_trl_check
+    from ..workflow import (
+        DORMANCY_STATUSES,
+        RIGHTS_STATUSES,
+        STAGE_LABELS,
+        STAGE_OWNERS,
+        gate_for,
+        get_stage,
+        latest_screening,
+        next_action,
+        open_park_record,
+        stage_history,
+    )
+
+    today = today or date.today()
+    stage = get_stage(session, asset.id)
+    diagnosis = diagnose_asset(session, asset, **cfgs["diagnosis"])
+    specs = load_sprints_config(f"{cfgs['config_dir']}/sprints.yaml")
+    sprint = current_sprint(session, asset.id)
+    hyp_companies = []
+    seen = set()
+    for h in get_need_hypotheses(session, asset.id):
+        if h.company_id not in seen:
+            seen.add(h.company_id)
+            hyp_companies.append(h.company)
+    others = [c for c in session.query(Company).order_by(Company.name) if c.id not in seen]
+    fits = latest_fits(session, asset.id)
+
+    return {
+        "stage": stage,
+        "stage_label": STAGE_LABELS[stage],
+        "stage_owner": STAGE_OWNERS.get(stage, ""),
+        "steps": stepper(session, asset.id, stage),
+        "action": next_action(session, asset.id, today=today),
+        "gate": gate_for(session, asset.id),
+        "screening": latest_screening(session, asset.id),
+        "diagnosis": diagnosis,
+        "routing": compute_routing(session, asset.id, trl_cfg=cfgs["trl"]),
+        "lists": build_company_lists(session, asset.id, principal=principal, governance=cfgs["gov"]),
+        "fits": [(v, missing_for_gate(v)) for v in fits],
+        "fit_gate": fit_gate(session, asset.id),
+        "adopter_companies": hyp_companies,
+        "other_companies": others,
+        "sprint": sprint,
+        "sprint_spec": specs.get(sprint.path) if sprint else None,
+        "sprint_next_gate": next_gate(sprint) if sprint else None,
+        "park_record": open_park_record(session, asset.id),
+        "trl": latest_trl_check(session, asset.id),
+        "trl_form": build_questionnaire(cfgs["trl"]),
+        "history": stage_history(session, asset.id),
+        "today": today,
+        "DORMANCY_STATUSES": DORMANCY_STATUSES,
+        "RIGHTS_STATUSES": RIGHTS_STATUSES,
+        "ADOPTER_ROLES": list(ADOPTER_ROLES),
+        "REQUIRED_FIELDS": REQUIRED_FIELDS,
+        "PATH_LABELS": PATH_LABELS,
+        "VEHICLE_LABELS": VEHICLE_LABELS,
+        "READINESS_LABELS": READINESS_LABELS,
+        "MATRIX": MATRIX,
+        "SPRINT_SPECS": specs,
+        "barrier_labels": {k: v["label"] for k, v in cfgs["diagnosis"]["cfg"].barriers.items()},
+        "can_act": can(principal, ACT_PERMISSION[stage]) if stage in ACT_PERMISSION else True,
+        "can": {p: can(principal, p) for p in (
+            "screen", "match", "validate", "record_trl", "decide", "run_sprint",
+            "record_outcome", "delete_asset")},
+    }
+
+
+def register_flow_routes(app: FastAPI, *, session_factory, principal_fn, gov, cfgs: dict) -> None:
+    """POST /asset/{id}/flow/<action> — one route per step action."""
+    from ..repository import get_asset
+
+    def _go(asset_id, *, note=None, error=None):
+        q = f"?error={quote(error)}" if error else (f"?note={quote(note)}" if note else "")
+        return RedirectResponse(url=f"/asset/{asset_id}{q}#step", status_code=303)
+
+    def _run(asset_id: str, permission: str | None, fn):
+        principal = principal_fn()
+        if permission:
+            try:
+                authorize(principal, permission, gov)
+            except AuthorizationError as exc:
+                raise HTTPException(status_code=403, detail=str(exc))
+        try:
+            aid = uuid.UUID(asset_id)
+        except ValueError:
+            raise HTTPException(status_code=404, detail="invalid asset id")
+        session = session_factory()
+        try:
+            asset = get_asset(session, aid)
+            if asset is None:
+                raise HTTPException(status_code=404, detail="asset not found")
+            try:
+                note = fn(session, asset, principal)
+            except (ValueError, AuthorizationError) as exc:  # GateError is a ValueError
+                session.rollback()
+                return _go(asset_id, error=str(exc))
+            return _go(asset_id, note=note)
+        finally:
+            session.close()
+
+    @app.post("/asset/{asset_id}/flow/screening")
+    def flow_screening(asset_id: str, dormancy_status: str = Form(...), rights_status: str = Form(...),
+                       know_how_holder: str = Form(""), inactivity_reason: str = Form("unknown"),
+                       engine_reason: str = Form(""), note: str = Form("")):
+        from ..workflow import record_screening
+
+        def fn(session, asset, principal):
+            source = ("unknown" if inactivity_reason == "unknown"
+                      else "engine_confirmed" if inactivity_reason == engine_reason else "corrected")
+            record_screening(session, asset, dormancy_status=dormancy_status, rights_status=rights_status,
+                             know_how_holder=know_how_holder, inactivity_reason=inactivity_reason,
+                             reason_source=source, checked_by=principal.name, note=note)
+            return "TTO check saved."
+        return _run(asset_id, "screen", fn)
+
+    @app.post("/asset/{asset_id}/flow/advance")
+    def flow_advance(asset_id: str, note: str = Form("")):
+        from ..workflow import STAGE_LABELS, advance, get_stage
+
+        principal = principal_fn()
+        session = session_factory()
+        try:
+            stage = get_stage(session, uuid.UUID(asset_id))
+        finally:
+            session.close()
+
+        def fn(session, asset, principal):
+            nxt = advance(session, asset, actor=principal.name, note=note or None)
+            return f"Moved to {STAGE_LABELS[nxt]}."
+        return _run(asset_id, STEP_PERMISSION.get(stage), fn)
+
+    @app.post("/asset/{asset_id}/flow/exclude")
+    def flow_exclude(asset_id: str, note: str = Form("")):
+        from ..workflow import exclude
+
+        def fn(session, asset, principal):
+            exclude(session, asset, actor=principal.name, note=note or None)
+            return "Taken out of the pipeline (not dormant)."
+        return _run(asset_id, "screen", fn)
+
+    @app.post("/asset/{asset_id}/flow/match")
+    def flow_match(asset_id: str):
+        from ..config import load_needs_config
+        from ..matching import get_need_hypotheses, run_matching
+
+        def fn(session, asset, principal):
+            run_matching(session, asset, cfg=load_needs_config(f"{cfgs['config_dir']}/needs.yaml"))
+            n = len(get_need_hypotheses(session, asset.id))
+            return f"Adopter lists refreshed: {n} named adopter(s)." if n else \
+                "No adopter matched — enrich the relationship graph or sharpen the applications."
+        return _run(asset_id, "match", fn)
+
+    @app.post("/asset/{asset_id}/flow/fit")
+    def flow_fit(asset_id: str, company_id: str = Form(...), adopter_role: str = Form(...),
+                 outcome: str = Form(...), interview_date: str = Form(""), interviewee_role: str = Form(""),
+                 problem: str = Form(""), current_alternative: str = Form(""), consequence: str = Form(""),
+                 performance_required: str = Form(""), decision_maker: str = Form(""),
+                 why_asset_fits: str = Form(""), technical_gaps: str = Form(""),
+                 company_confirmed: str = Form(""), can_trial: str = Form(""), can_buy: str = Form(""),
+                 can_license: str = Form(""), note: str = Form("")):
+        from ..db.models import NeedOutcome
+        from ..fit import missing_for_gate, record_fit
+
+        def fn(session, asset, principal):
+            v = record_fit(
+                session, asset, company_id=uuid.UUID(company_id), adopter_role=adopter_role,
+                outcome=NeedOutcome[outcome], validated_by=principal.name,
+                interview_date=_parse_date(interview_date), interviewee_role=interviewee_role,
+                problem=problem, current_alternative=current_alternative, consequence=consequence,
+                performance_required=performance_required, decision_maker=decision_maker,
+                why_asset_fits=why_asset_fits, technical_gaps=technical_gaps,
+                company_confirmed=bool(_yes(company_confirmed)), can_trial=_yes(can_trial),
+                can_buy=_yes(can_buy), can_license=_yes(can_license), note=note,
+            )
+            missing = missing_for_gate(v)
+            return "Fit record saved — it passes the fit gate." if not missing else \
+                "Fit record saved. Still missing for the gate: " + "; ".join(missing)
+        return _run(asset_id, "validate", fn)
+
+    @app.post("/asset/{asset_id}/flow/trl")
+    def flow_trl(asset_id: str, band: str = Form(...), prototype: str = Form(""),
+                 real_case_tested: str = Form(""), simulation_only: str = Form(""), note: str = Form("")):
+        from ..validation import record_trl_check, validate_band
+
+        def fn(session, asset, principal):
+            validate_band(band, cfgs["trl"])
+            record_trl_check(session, asset, trl_band=band, recorded_by=principal.name, note=note or None,
+                             evidence={"prototype": bool(_yes(prototype)),
+                                       "real_case_tested": bool(_yes(real_case_tested)),
+                                       "simulation_only": bool(_yes(simulation_only))})
+            return f"Inventor TRL band {band} recorded."
+        return _run(asset_id, "record_trl", fn)
+
+    @app.post("/asset/{asset_id}/flow/park")
+    def flow_park(asset_id: str, kind: str = Form("park"), reason: str = Form(""),
+                  condition: str = Form(""), review_date: str = Form(""), evidence: str = Form("")):
+        from ..workflow import park
+
+        def fn(session, asset, principal):
+            park(session, asset, kind=kind, reason=reason, condition=condition, evidence=evidence,
+                 review_date=_parse_date(review_date), created_by=principal.name, owner=principal.name)
+            return "Parked with a condition for reconsideration." if kind == "park" else "Added to the watch list."
+        return _run(asset_id, "validate", fn)
+
+    @app.post("/asset/{asset_id}/flow/committee")
+    def flow_committee(asset_id: str, path: str = Form(...), sprint_lead: str = Form(""),
+                       rationale: str = Form(""), condition: str = Form(""), approved_by: str = Form("")):
+        from ..routing import MATRIX, PATH_LABELS
+        from ..workflow import committee_decide
+
+        cell = {v: k for k, v in MATRIX.items()}.get(path, (None, None))
+
+        def fn(session, asset, principal):
+            committee_decide(session, asset, path=path, decided_by=principal.name, trl_cfg=cfgs["trl"],
+                             sprint_lead=sprint_lead, rationale=rationale, vehicle=cell[0],
+                             readiness=cell[1], park_condition=condition, approved_by=approved_by)
+            return f"Committee decision recorded: {PATH_LABELS.get(path, path)}."
+        return _run(asset_id, "decide", fn)
+
+    @app.post("/asset/{asset_id}/flow/send-back")
+    def flow_send_back(asset_id: str, to: str = Form("validate"), note: str = Form("")):
+        from ..workflow import STAGE_LABELS, send_back
+
+        def fn(session, asset, principal):
+            send_back(session, asset, to, actor=principal.name, note=note)
+            return f"Sent back to {STAGE_LABELS[to]}."
+        return _run(asset_id, "decide", fn)
+
+    @app.post("/asset/{asset_id}/flow/sprint")
+    def flow_sprint(asset_id: str, action: str = Form(...), note: str = Form(""), output: str = Form("")):
+        from ..workflow import sprint_pass_gate, sprint_stop
+
+        def fn(session, asset, principal):
+            if action == "pass":
+                sprint_pass_gate(session, asset, by=principal.name, note=note or None, output=output or None)
+                return "Gate passed."
+            sprint_stop(session, asset, by=principal.name, note=note, reroute=(action == "reroute"))
+            return "Sprint re-routed to the committee." if action == "reroute" else "Sprint stopped; asset parked."
+        return _run(asset_id, "run_sprint", fn)
+
+    @app.post("/asset/{asset_id}/flow/reopen")
+    def flow_reopen(asset_id: str, new_evidence: str = Form("")):
+        from ..workflow import reopen
+
+        def fn(session, asset, principal):
+            reopen(session, asset, actor=principal.name, new_evidence=new_evidence)
+            return "Reopened at the fit gate on new evidence."
+        return _run(asset_id, "validate", fn)

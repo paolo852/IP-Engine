@@ -94,15 +94,18 @@ def _routes(session):
     }
 
 
-def test_seed_demo_shows_every_routing_state(session):
-    from forge.db.models import RouteType
+def test_seed_demo_puts_an_asset_in_every_step(session):
+    from forge.db.models import Asset
+    from forge.workflow import get_stage
 
     seed_demo(session, as_of=date(2026, 12, 10))
+    stages = {a.title.split()[0]: get_stage(session, a.id) for a in session.query(Asset)}
+    assert stages == {"Printed": "screen", "Soil-moisture": "map_adopters", "Enzymatic": "validate",
+                      "Solid-state": "decide", "Low-power": "execute"}
     routes = _routes(session)
-    assert routes["Low-power"].suggested_route is RouteType.venture   # customer + high TRL
-    assert routes["Solid-state"].suggested_route is RouteType.option  # producer + low TRL
-    assert routes["Enzymatic"].suggested_route is RouteType.park      # denied / no response
-    assert routes["Soil-moisture"].status.value == "pending"           # nothing recorded
+    assert routes["Solid-state"].suggested_path == "codevelopment_sprint"  # gaps, producer licenses
+    assert routes["Enzymatic"].suggested_path == "park"                    # denied / no response
+    assert routes["Low-power"].suggested_path == "venture_sprint"          # customer only, ready
 
 
 def test_seed_demo_builds_dual_track_lists_and_passes_the_audit(session):
@@ -129,7 +132,7 @@ def test_seed_demo_chain_is_idempotent_and_freezes_a_baseline(session):
     seed_demo(session, as_of=date(2026, 12, 10))
     assert counts == (session.query(NeedHypothesis).count(), session.query(NeedValidation).count(),
                       session.query(DiagnosisSnapshot).count())
-    assert counts[2] == 4  # one diagnosis baseline per demo asset
+    assert counts[2] == 5  # one diagnosis baseline per demo asset
 
 
 def test_reset_demo_rebuilds_cleanly(session):
@@ -137,7 +140,7 @@ def test_reset_demo_rebuilds_cleanly(session):
     from forge.seed import reset_demo
 
     seed_demo(session, as_of=date(2026, 12, 10))
-    assert reset_demo(session) == 4
+    assert reset_demo(session) == 5
     assert session.query(Asset).count() == 0 and session.query(Company).count() == 0
     seed_demo(session, as_of=date(2026, 12, 10))
-    assert session.query(Asset).count() == 4
+    assert session.query(Asset).count() == 5

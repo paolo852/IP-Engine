@@ -41,9 +41,11 @@ def test_dashboard_empty(client):
 def test_dashboard_lists_ranked_assets(client, seeded):
     r = client.get("/")
     assert r.status_code == 200
-    # Synthetic demo titles and a routing pill appear.
+    # The home is the pipeline board: every step, with the demo assets in it.
     assert "photonic interconnect" in r.text.lower()
-    assert "Committee dashboard" in r.text
+    assert "Pipeline" in r.text and "4 · Decide" in r.text
+    ranked = client.get("/assets").text  # the ranked table lives under "All assets"
+    assert "All assets" in ranked and "photonic interconnect" in ranked.lower()
 
 
 def test_asset_detail_shows_score_grounding_and_provenance(client, seeded):
@@ -52,11 +54,12 @@ def test_asset_detail_shows_score_grounding_and_provenance(client, seeded):
     asset = seeded.query(Asset).filter(Asset.title.like("Low-power photonic%")).one()
     r = client.get(f"/asset/{asset.id}")
     assert r.status_code == 200
+    assert "See grounding" in r.text                # evidence lives in the appendix
     assert "Ventureability" in r.text
     assert "technology_maturity" in r.text          # dimension breakdown
     assert "asset.abstract" in r.text or "asset.claims_or_description" in r.text  # grounding
     assert "no source → no claim" in r.text         # provenance section
-    assert "Dormancy" in r.text
+    assert "Dormancy rules" in r.text
 
 
 def test_asset_detail_404_for_unknown(client):
@@ -87,8 +90,11 @@ def test_admin_can_record_decision(client, seeded, monkeypatch):
 def test_viewer_cannot_record_decision(client, seeded, monkeypatch):
     from forge.db.models import Asset
 
+    from forge.db.models import CommitteeDecision
+
     monkeypatch.setenv("FORGE_ROLE", "viewer")
     asset = seeded.query(Asset).first()
+    before = seeded.query(CommitteeDecision).count()
     r = client.post(
         f"/asset/{asset.id}/decide",
         data={"decision": "sprint"},
@@ -96,7 +102,7 @@ def test_viewer_cannot_record_decision(client, seeded, monkeypatch):
     )
     assert r.status_code == 403
     seeded.expire_all()
-    assert latest_decision(seeded, asset.id) is None
+    assert seeded.query(CommitteeDecision).count() == before  # nothing recorded
 
 
 def test_committee_can_record_outcome(client, seeded, monkeypatch):
@@ -119,10 +125,11 @@ def test_viewer_detail_hides_decision_form(client, seeded, monkeypatch):
     from forge.db.models import Asset
 
     monkeypatch.setenv("FORGE_ROLE", "viewer")
-    asset = seeded.query(Asset).first()
+    asset = seeded.query(Asset).filter(Asset.title.like("Solid-state%")).one()  # at Step 4
     r = client.get(f"/asset/{asset.id}")
     assert r.status_code == 200
-    assert "may not record decisions" in r.text
+    assert "may not record this step" in r.text
+    assert "Record committee decision" not in r.text
 
 
 _PATENT_FORM = {
@@ -228,7 +235,7 @@ def test_upload_result_classified_as_unpatented(client, session, monkeypatch):
     )
     assert r.status_code == 303
     detail = client.get(r.headers["location"]).text
-    assert "project_result" in detail            # asset type from classification
+    assert "project result" in detail            # asset type from classification
     assert "Classified as unpatented result" in detail
 
 
@@ -326,7 +333,7 @@ def test_raw_profile_is_collapsed_search_basis(client, seeded):
     detail = client.get(f"/asset/{asset.id}").text
     # The paraphrase is demoted to an expandable "search basis", not the headline.
     assert "Search basis" in detail
-    assert "<details>" in detail
+    assert '<details class="appendix">' in detail
 
 
 def test_detail_shows_decision_view_when_synthesis_present(client, session):
@@ -347,9 +354,9 @@ def test_detail_shows_decision_view_when_synthesis_present(client, session):
     save_synthesis(session, asset, _Synth())
 
     detail = client.get(f"/asset/{asset.id}").text
-    assert "Decision view" in detail
+    assert "Engine&#39;s reading" in detail or "Engine's reading" in detail
     assert "License to an instrument maker" in detail
-    assert "Open questions" in detail
+    assert "Open questions for Day-0" in detail
     assert "Who pays for the resolution gain?" in detail
 
 
@@ -360,109 +367,112 @@ def test_dashboard_marks_low_evidence_as_review(client, session):
 
     asset = save_asset(session, synthetic_patent_bundle())
     save_score(session, asset, _ventureability(0.6, 0.2), routing="sprint")  # below floor
-    home = client.get("/").text
+    ranked = client.get("/assets").text
     # The confident routing is replaced by a "review" marker for the committee.
-    assert ">review<" in home
+    assert ">review<" in ranked
+    assert "· review" in client.get("/").text  # and flagged on the board card
 
 
-# -- T15: need-matching view ------------------------------------------------
-def _seed_matching(session):
-    from pathlib import Path
-
-    from forge.config import load_needs_config
-    from forge.connectors.cordis.parser import parse_project
-    from forge.db.models import NeedOutcome
-    from forge.enrichment.profiling import AssetProfile, GroundedField
-    from forge.graph import build_layer0
-    from forge.matching import get_need_hypotheses, run_matching
-    from forge.repository import save_asset, save_profile
-    from forge.validation import record_need_validation, record_trl_check
-
-    from .synthetic.assets import synthetic_patent_bundle
-
-    def g(n, v, f, **e):
-        return GroundedField(name=n, value=v, quote="q", source_field=f, **e)
-
-    asset = save_asset(session, synthetic_patent_bundle())
-    save_profile(session, asset, AssetProfile(
-        problem=g("problem", "energy", "abstract"),
-        solution=g("solution", "modulator", "claims_or_description"),
-        applications=[g("application[0]", "co-packaged optics", "abstract",
-                        end_customer="data centres", use_case="interconnect",
-                        industry_terms=["photonics"])],
-        query_terms=["photonics"], model="m", technology_summary="silicon photonics"))
-    fixture = Path(__file__).resolve().parent / "fixtures" / "cordis_project_single.json"
-    build_layer0(session, parse_project(fixture.read_bytes()))
-    session.commit()
-
-    run_matching(session, asset, cfg=load_needs_config("config/needs.yaml"))
-    hyp = get_need_hypotheses(session, asset.id)[0]
-    record_need_validation(session, asset, company_id=hyp.company_id, track=hyp.track,
-                           outcome=NeedOutcome.need_confirmed, validated_by="a")
-    record_trl_check(session, asset, trl_band="6-9", recorded_by="inv")
-    session.commit()
-    return asset
 
 
-def test_asset_detail_routing_pending_without_validations(client, seeded):
+# -- the five-step flow in the UI ---------------------------------------------
+def _demo(seeded, prefix):
     from forge.db.models import Asset
 
-    # the demo leaves the soil-moisture asset without validations on purpose
-    asset = seeded.query(Asset).filter(Asset.title.like("Soil-moisture%")).one()
-    detail = client.get(f"/asset/{asset.id}").text
-    assert "Routing suggestion" in detail
-    assert "Routing pending" in detail  # neither validation exists yet
+    return seeded.query(Asset).filter(Asset.title.like(f"{prefix}%")).one()
 
 
-def test_asset_detail_shows_need_matching_and_ready_routing(client, session):
-    asset = _seed_matching(session)
-    detail = client.get(f"/asset/{asset.id}").text
-    assert "Need matching" in detail
-    assert "Aurora Photonics GmbH" in detail
-    assert "need_confirmed" in detail          # validation status surfaced
-    assert "Inventor TRL band" in detail and "6-9" in detail
-    # producer confirmed + high TRL -> licensing suggestion
-    assert "licensing" in detail
-
-
-# -- dormancy diagnosis ("why is it dormant?") --------------------------------
-def test_asset_detail_shows_dormancy_diagnosis(client, seeded):
-    from forge.db.models import Asset
-
-    asset = seeded.query(Asset).filter(Asset.title.like("Soil-moisture%")).one()
-    detail = client.get(f"/asset/{asset.id}").text
-    assert "Why is it dormant?" in detail
-    assert "Therapy (suggestion)" in detail or "To resolve" in detail
-    # diagnosis comes before the therapy (the routing suggestion)
-    assert detail.index("Why is it dormant?") < detail.index("Routing suggestion")
-
-
-def test_portfolio_diagnosis_page(client, seeded):
-    page = client.get("/diagnosis")
-    assert page.status_code == 200
-    assert "Why is the portfolio dormant?" in page.text
-    assert "Fragmented ownership" in page.text
-    assert "Why dormant?" in client.get("/").text  # linked from the dashboard
-
-
-def test_web_decision_freezes_diagnosis_and_page_shows_validation(client, seeded):
-    from forge.db.models import Asset, DiagnosisSnapshot
-
-    asset = seeded.query(Asset).filter(Asset.title.like("Low-power photonic%")).one()
-    r = client.post(f"/asset/{asset.id}/decide",
-                    data={"decision": "park", "decided_by": "committee", "rationale": ""},
-                    follow_redirects=False)
-    assert r.status_code == 303
-    seeded.expire_all()
-    snaps = seeded.query(DiagnosisSnapshot).filter_by(asset_id=asset.id, trigger="decision").all()
-    assert len(snaps) == 1
-
-    page = client.get("/diagnosis").text
-    assert "Are the diagnosis rules right?" in page
-    assert "not independent" in page
-
-
-def test_dashboard_route_column_is_the_two_axis_route_not_the_score(client, seeded):
+def test_board_shows_each_step_with_the_next_action(client, seeded):
     home = client.get("/").text
-    assert "Route (need × TRL)" in home and "Market signal" in home
-    assert "→ venture" in home and "→ park" in home and "pending" in home
+    for lane in ("1 · Screen", "2 · Map adopters", "3 · Validate", "4 · Decide", "5 · Execute"):
+        assert lane in home
+    assert "Confirm status, rights and know-how holder" in home   # hydrogen sensor, Step 1
+    assert "Choose the path on the routing matrix" in home        # battery, Step 4
+    assert "Sprint gate:" in home                                 # photonic, Step 5
+    assert "agreed with the Engine" in home                       # Learn metric
+
+
+def test_each_stage_opens_its_own_panel(client, seeded):
+    screen = client.get(f"/asset/{_demo(seeded, 'Printed hydrogen').id}").text
+    assert "Step 1 · Screen" in screen and "TTO confirmation" in screen and "Proposed reason" in screen
+    mapping = client.get(f"/asset/{_demo(seeded, 'Soil-moisture').id}").text
+    assert "Step 2 · Map adopters" in mapping and "AgriSense Devices Ltd" in mapping
+    validate = client.get(f"/asset/{_demo(seeded, 'Enzymatic').id}").text
+    assert "Step 3 · Validate" in validate and "Fit gate not passed yet" in validate
+    decide = client.get(f"/asset/{_demo(seeded, 'Solid-state').id}").text
+    assert "Step 4 · Decide" in decide and "Co-development Sprint · Engine" in decide
+    assert "cycle life at 2C" in decide                           # the reason is shown
+    execute = client.get(f"/asset/{_demo(seeded, 'Low-power').id}").text
+    assert "Step 5 · Execute" in execute and "Venture Sprint" in execute and "✓ passed" in execute
+
+
+def test_walk_an_asset_through_the_flow_over_http(client, seeded):
+    from forge.db.models import Company
+    from forge.workflow import get_stage
+
+    asset = _demo(seeded, "Soil-moisture")                         # at Step 2
+    url = f"/asset/{asset.id}"
+    r = client.post(f"{url}/flow/advance", follow_redirects=False)
+    assert r.status_code == 303 and "note=" in r.headers["location"]
+    seeded.expire_all()
+    assert get_stage(seeded, asset.id) == "validate"
+
+    # An incomplete fit record is saved but the gate says exactly what is missing.
+    agri = seeded.query(Company).filter_by(name="AgriSense Devices Ltd").one()
+    r = client.post(f"{url}/flow/fit", data={"company_id": str(agri.id), "adopter_role": "producer",
+                                             "outcome": "need_confirmed", "problem": "water bills"})
+    assert "Still missing for the gate" in r.text
+    r = client.post(f"{url}/flow/advance")
+    assert "Not yet:" in r.text and "summary not yet confirmed" in r.text
+
+    complete = {"company_id": str(agri.id), "adopter_role": "producer", "outcome": "need_confirmed",
+                "interview_date": "2026-12-01", "problem": "irrigation scheduling by hand",
+                "current_alternative": "timer-based valves", "consequence": "20% water overuse",
+                "performance_required": "±2% moisture accuracy", "decision_maker": "Head of product",
+                "why_asset_fits": "self-calibrating probes", "technical_gaps": "none",
+                "company_confirmed": "on", "can_license": "on"}
+    assert "passes the fit gate" in client.post(f"{url}/flow/fit", data=complete).text
+    client.post(f"{url}/flow/trl", data={"band": "6-9", "prototype": "on"})
+    client.post(f"{url}/flow/advance")
+    seeded.expire_all()
+    assert get_stage(seeded, asset.id) == "decide"
+    assert "Licensing Sprint · Engine" in client.get(url).text      # existing company, ready
+
+    r = client.post(f"{url}/flow/committee", data={"path": "licensing_sprint"})
+    assert "names the responsible person" in r.text                 # lead required
+    client.post(f"{url}/flow/committee", data={"path": "licensing_sprint", "sprint_lead": "TTO officer"})
+    seeded.expire_all()
+    assert get_stage(seeded, asset.id) == "execute"
+    page = client.get(url).text
+    assert "Complete asset package" in page and "Gate passed" in page
+
+
+def test_park_needs_a_condition_in_the_ui(client, seeded):
+    from forge.workflow import get_stage
+
+    asset = _demo(seeded, "Enzymatic")
+    r = client.post(f"/asset/{asset.id}/flow/park", data={"kind": "park", "reason": "no adopter"})
+    assert "testable condition" in r.text
+    client.post(f"/asset/{asset.id}/flow/park", data={
+        "kind": "watch", "reason": "no adopter confirmed", "condition": "food-contact approval granted"})
+    seeded.expire_all()
+    assert get_stage(seeded, asset.id) == "watch"
+    page = client.get(f"/asset/{asset.id}").text
+    assert "food-contact approval granted" in page and "Reopen at the fit gate" in page
+
+
+def test_flow_actions_are_permission_checked(client, seeded, monkeypatch):
+    monkeypatch.setenv("FORGE_ROLE", "viewer")
+    asset = _demo(seeded, "Printed hydrogen")
+    r = client.post(f"/asset/{asset.id}/flow/screening", data={
+        "dormancy_status": "stalled", "rights_status": "clear"}, follow_redirects=False)
+    assert r.status_code == 403
+    monkeypatch.setenv("FORGE_ROLE", "committee")  # the committee cannot screen either
+    r = client.post(f"/asset/{asset.id}/flow/screening", data={
+        "dormancy_status": "stalled", "rights_status": "clear"}, follow_redirects=False)
+    assert r.status_code == 403
+    monkeypatch.setenv("FORGE_ROLE", "tto")
+    r = client.post(f"/asset/{asset.id}/flow/screening", data={
+        "dormancy_status": "stalled", "rights_status": "clear", "know_how_holder": "H. Ferrari"},
+        follow_redirects=False)
+    assert r.status_code == 303

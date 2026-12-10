@@ -234,6 +234,26 @@ _DEMO_SPECS: list[_Spec] = [
         classification_codes=["C08J 11/10"],
         co_owners=["Synthetic University"],
     ),
+    _Spec(
+        locator="synthetic://demo/patent/EP-FAKE-1005",
+        title="Printed hydrogen leak sensor for electrolyser stacks",
+        abstract=(
+            "A printed palladium-alloy sensor detects hydrogen leaks at ppm level in "
+            "electrolyser stacks. The sensor runs unpowered between readings."
+        ),
+        claims=(
+            "A leak sensor comprising a printed palladium-alloy film on a flexible "
+            "substrate and a passive readout. The film resistance changes with hydrogen "
+            "partial pressure."
+        ),
+        inventors=["H. Ferrari"],
+        owners=["Synthetic Energy Institute"],
+        legal_status="granted",
+        key_dates={"priority_date": "2018-10-02", "filing_date": "2019-09-30",
+                   "grant_date": "2022-03-15"},
+        fee_status="paid",
+        classification_codes=["G01N 27/12"],
+    ),
 ]
 
 
@@ -299,23 +319,58 @@ _DEMO_GRAPH: list[dict] = [
      "type": "collaborative_project", "layer": 0, "topic": "ENZYCYCLE-SYN", "ref": "synthetic:project:DEMO-05"},
 ]
 
-# Synthetic human validations, chosen so the demo shows every routing state:
-# venture (customer + high TRL), option (producer + low TRL), park (denied/no
-# response), and pending (nothing recorded yet).
-_DEMO_VALIDATIONS: dict = {
-    "Low-power photonic interconnect for edge AI accelerators": {
-        "trl": "6-9",
-        "needs": [("Nordic Hyperscale Data AB", "customer", "need_confirmed")],
-    },
-    "Solid-state electrolyte for long-life grid storage batteries": {
-        "trl": "2-4",
-        "needs": [("Voltara Cells S.p.A.", "producer", "need_confirmed")],
-    },
+# Where each demo asset sits in the five-step flow, so every screen of the method
+# is visible (all records synthetic). Fit records follow Excellence §1.2.3.
+_FIT = dict(
+    interviewee_role="Head of operations",
+    decision_maker="CTO",
+    company_confirmed=True,
+)
+_DEMO_FLOW: dict = {
+    # Step 1 — waiting for the TTO
+    "Printed hydrogen leak sensor for electrolyser stacks": {"stage": "screen"},
+    # Step 2 — screened by the TTO, adopter lists ready
+    "Soil-moisture sensing network for precision irrigation": {
+        "stage": "map_adopters", "know_how": "E. Galli (inventor)", "reason": "no_validated_demand"},
+    # Step 3 — interviews under way, fit gate not passed yet
     "Enzymatic process for depolymerising mixed plastic waste": {
-        "trl": "6-9",
-        "needs": [("PackRight Packaging SA", "customer", "need_denied"),
-                  ("EcoMonomer Chemicals BV", "producer", "no_response")],
-    },
+        "stage": "validate", "know_how": "F. Costa (inventor)", "reason": "fragmented_ownership",
+        "fits": [
+            ("PackRight Packaging SA", "customer", "need_denied", dict(
+                problem="recycled-content targets for food-grade trays",
+                current_alternative="mechanically recycled PET flakes",
+                consequence="fines from 2030 if targets are missed",
+                performance_required="food-contact approval for the monomer stream",
+                why_asset_fits="enzymatic route tolerates mixed feedstock",
+                technical_gaps="food-contact approval not available")),
+            ("EcoMonomer Chemicals BV", "producer", "no_response", {}),
+        ]},
+    # Step 4 — fit gate passed, waiting for the committee
+    "Solid-state electrolyte for long-life grid storage batteries": {
+        "stage": "decide", "know_how": "C. Verdi (inventor)", "reason": "low_maturity", "trl": "2-4",
+        "fits": [
+            ("Voltara Cells S.p.A.", "producer", "need_confirmed", dict(
+                problem="cycle life of stationary cells limits warranty terms",
+                current_alternative="liquid-electrolyte LFP cells",
+                consequence="10-year warranties priced as a risk premium",
+                performance_required="5,000 cycles at 1C with <20% fade",
+                why_asset_fits="sulfide electrolyte suppresses dendrites at high current",
+                technical_gaps="cycle life at 2C not yet demonstrated",
+                can_license=True)),
+        ]},
+    # Step 5 — a Venture Sprint is running
+    "Low-power photonic interconnect for edge AI accelerators": {
+        "stage": "execute", "know_how": "A. Rossi (inventor)", "reason": "no_validated_demand", "trl": "6-9",
+        "fits": [
+            ("Nordic Hyperscale Data AB", "customer", "need_confirmed", dict(
+                problem="rack power is the binding constraint for AI clusters",
+                current_alternative="electrical links and pluggable optics",
+                consequence="clusters capped below planned density",
+                performance_required="<1 pJ/bit at 400G per lane",
+                why_asset_fits="micro-ring modulators cut link energy",
+                technical_gaps="none")),
+        ],
+        "committee": ("venture_sprint", "L. Ferri (Day One operator)", 20)},
 }
 
 
@@ -535,25 +590,7 @@ def _seed_need_matching(session: Session) -> None:
         if not get_need_hypotheses(session, asset.id):
             run_matching(session, asset, cfg=needs_cfg)
 
-    for title, spec in _DEMO_VALIDATIONS.items():
-        asset = assets.get(title)
-        if asset is None:
-            continue
-        has_trl = session.query(InventorTrlCheck).filter_by(asset_id=asset.id).first()
-        if not has_trl:
-            record_trl_check(session, asset, trl_band=spec["trl"], recorded_by="demo inventor",
-                             evidence={"prototype": spec["trl"] == "6-9"})
-        for name, track, outcome in spec["needs"]:
-            company = companies[name]
-            exists = session.query(NeedValidation).filter_by(
-                asset_id=asset.id, company_id=company.id, track=Track[track]
-            ).first()
-            if not exists:
-                record_need_validation(
-                    session, asset, company_id=company.id, track=Track[track],
-                    outcome=NeedOutcome[outcome], validated_by="demo analyst",
-                    note="synthetic demo validation",
-                )
+    _seed_flow(session, assets, companies)
 
     cfgs = dict(
         cfg=load_diagnosis_config("config/diagnosis.yaml"),
@@ -563,6 +600,52 @@ def _seed_need_matching(session: Session) -> None:
     for asset in assets.values():
         if not session.query(DiagnosisSnapshot).filter_by(asset_id=asset.id).first():
             snapshot_diagnosis(session, asset, trigger="manual", **cfgs)
+
+
+def _seed_flow(session: Session, assets: dict, companies: dict) -> None:
+    """Walk each demo asset through the real flow functions up to its stage
+    (idempotent: an asset already in the flow is left alone)."""
+    from datetime import timedelta
+
+    from .config import load_trl_config
+    from .db.models import AssetStage, NeedOutcome
+    from .fit import record_fit
+    from .sprints import load_sprints_config
+    from .validation import record_trl_check
+    from .workflow import FLOW, advance, committee_decide, record_screening, sprint_pass_gate
+
+    today = date.today()
+    trl_cfg = load_trl_config("config/trl.yaml")
+    for title, plan in _DEMO_FLOW.items():
+        asset = assets.get(title)
+        if asset is None or session.query(AssetStage).filter_by(asset_id=asset.id).first():
+            continue
+        target = FLOW.index(plan["stage"])
+        if target == 0:
+            continue
+        record_screening(session, asset, dormancy_status="stalled", rights_status="clear",
+                         know_how_holder=plan["know_how"], inactivity_reason=plan["reason"],
+                         reason_source="engine_confirmed", checked_by="demo TTO")
+        if plan.get("trl"):
+            record_trl_check(session, asset, trl_band=plan["trl"], recorded_by="demo inventor",
+                             evidence={"prototype": plan["trl"] == "6-9"})
+        advance(session, asset, actor="demo T2M Unit", note="shortlisted for wave 1")
+        if target >= 2:
+            advance(session, asset, actor="demo T2M Unit", note="adopter lists reviewed")
+        for name, role, outcome, fields in plan.get("fits", []):
+            record_fit(session, asset, company_id=companies[name].id, adopter_role=role,
+                       outcome=NeedOutcome[outcome], validated_by="demo Fellow",
+                       interview_date=today - timedelta(days=30),
+                       **(dict(_FIT, **fields) if fields else {}))
+        if target >= 3:
+            advance(session, asset, actor="demo T2M Unit", note="fit gate passed")
+        if target >= 4:
+            path, lead, days_ago = plan["committee"]
+            committee_decide(session, asset, path=path, decided_by="demo committee", trl_cfg=trl_cfg,
+                             sprint_specs=load_sprints_config(), sprint_lead=lead,
+                             rationale="customer-confirmed need, ready technology, no incumbent licensee",
+                             today=today - timedelta(days=days_ago))
+            sprint_pass_gate(session, asset, by=lead, note="value proposition substantiated")
 
 
 def reset_demo(session: Session) -> int:

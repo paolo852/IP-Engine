@@ -346,13 +346,11 @@ def cmd_route(args, session: Session) -> int:
         print(f"{args.asset_id}: not found", file=sys.stderr)
         return 1
     routing = route_asset(session, asset, trl_cfg=load_trl_config("config/trl.yaml"))
-    if routing.status.value == "pending":
+    if routing.status == "pending":
         print(f"routing: PENDING — {routing.rationale}")
     else:
-        print(
-            f"routing: {routing.suggested_route.value.upper()} "
-            f"(need={routing.need_axis.value}, trl={routing.trl_axis.value}) — SUGGESTION; committee decides"
-        )
+        print(f"routing: {routing.suggested_path.upper()} "
+              f"(vehicle={routing.vehicle or '-'}, readiness={routing.readiness or '-'}) — {routing.rationale}")
     return 0
 
 

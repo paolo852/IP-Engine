@@ -52,7 +52,7 @@ Sources
   L3 Enrichment                  (application decomposition · grounded briefs ·
                                   4-stream cross-referencing · need-hypothesis gen)
   L4 Scoring, clustering, routing (dormancy rules · ventureability score ·
-                                  sector clustering · TWO-AXIS routing)
+                                  sector clustering · routing matrix)  
   L5 Output & human interface    (decision-first briefs · need-matching view ·
                                   committee dashboard · decision/outcome capture)
   Governance (cross-cutting)      (grounding/audit · RBAC · GDPR/EU-hosting ·
@@ -78,7 +78,11 @@ Sources
   outcome {need_confirmed|need_denied|no_response}, note, date.
 - **inventor_trl_check**: asset_id, trl_band (e.g. "2-4"|"6-9"),
   evidence {prototype?|real_case_tested?|simulation_only?}, note, date.
-- **routing**: asset_id, suggested_route, committee_decision, rationale.
+- **routing**: asset_id, suggested path on the readiness × vehicle matrix, rationale;
+  the committee decision records the chosen path, the cell, the sprint lead and the
+  Engine's suggestion at that moment.
+- **fit record** (need_validation): the structured Step-3 interview record (see the flow).
+- **asset stage / stage events / screening check / park record / sprint + gates**: the flow.
 ---
 ## 5. The processing pipeline (the new model, end to end)
 ### L3.1 — Application decomposition (NOT abstract paraphrase)
@@ -126,23 +130,50 @@ review" rather than emitting a confident-looking half-score.
 ### L4.3 — Sector clustering
 Cluster the ranked shortlist by technology class into 2–3 dense veins (themed
 sprint waves downstream).
-### L4.4 — TWO-AXIS routing (the new routing logic)
-Routing is NOT the score. It is the crossing of **two human validations** the
-Engine prepares but does not decide:
-- **Need axis** (from the company, via need_validation): customer / producer / none.
-- **TRL axis** (from the inventor, via inventor_trl_check — asked EARLY, before
-  routing; the Engine generates the TRL micro-questionnaire but never estimates
-  TRL itself).
-Routing stays PENDING until both records exist, then:
-| | TRL high (~6–9) | TRL low (~2–4) |
+### L4.4 — Routing matrix: readiness × vehicle (Excellence §1.2.4, supersedes the earlier need × TRL axes)
+Routing is NOT the score. After the FIT GATE (Step 3) the committee answers two
+questions: what evidence or development is needed before a transaction is
+justified (readiness), and is an existing or a new company the right exploitation
+vehicle? "Readiness is informed by technical maturity but without a universal TRL
+threshold."
+| | Existing company | New company |
 |---|---|---|
-| **Customer confirmed** | venture creation (sprint) | needs-oriented maturation* |
-| **Producer confirmed** | licensing | option / co-development** |
-| **None / denied / no-response** | park (logged) | park (logged) |
-\* needs-oriented maturation: FORGE tracks the outcome and **signposts external
-funding (EIC Transition, proof-of-market) but does not fund maturation itself**.
-\** option/co-development: the corporate-option module of the IP-for-Equity standard.
-Routing is a SUGGESTION; the committee decides. Store suggestion AND decision.
+| **Ready to pursue a transaction** | Licensing Sprint (6–8 wk) | Venture Sprint (90 d) |
+| **Further development required** | Co-development Sprint (4–6 wk) | Maturation Sprint (4–6 wk)* |
+plus direct TTO licensing, and park / watch / release when no path is credible.
+\* FORGE signposts external funding (EIC Transition, proof-of-market); it does not fund maturation.
+The Engine PRE-FILLS the matrix and explains why (vehicle ← the fit records'
+adopter roles / ability to license; readiness ← adopter-reported technical gaps,
+then the inventor's OWN TRL band — never estimated, rule 5). It stays pending until
+the fit gate passes; with no confirmed need it suggests park. The committee picks
+the cell and names the sprint lead. Store suggestion AND decision (Engine–committee
+agreement is monitored towards 80%; it is not evidence of commercial success).
+
+### The five-step flow (Excellence §1.2) — how every asset moves
+Screen → Map adopters → Validate (fit gate) → Decide → Execute (sprint), plus park /
+watch / release; "spend little on many assets, much on few". The stage is persisted
+and every move is logged (decision log for "Learn"); code refuses a move whose gate
+is not met and says what is missing; people make every move.
+- **Screen**: dormancy rules + the Engine's proposed reason for inactivity (the
+  diagnosis); the TTO confirms status, rights and know-how holder and confirms or
+  corrects the reason. Unresolved co-ownership blocks outreach; an unknown reason
+  stays open.
+- **Map adopters**: customer/end-user and producer/licensee lists, known
+  relationships first.
+- **Validate**: a structured FIT RECORD (problem, current alternative,
+  consequence, performance required, decision-maker, why the asset fits, technical
+  gaps; dated; company-confirmed; can trial/buy/license recorded separately).
+  Interest, citations or AI-generated needs never pass the gate.
+- **Decide**: the matrix above.
+- **Execute**: sprints with dated gates (config/sprints.yaml); at each gate the case
+  continues, changes route or stops; the final gate records the output achieved.
+- **Park / watch / release**: reason, evidence, review date and a testable
+  condition for reconsideration; watch re-screened quarterly, capped at 24 months;
+  release needs the university's approval; reopening needs new evidence.
+The UI is organised around this flow: a pipeline board (one lane per step, each
+card showing the one next action and who does it) and an asset page that is a
+1–5 stepper with the current step's form open and the Engine's evidence in a
+collapsed "see grounding" appendix.
 ### L5 — Output
 Decision-first asset brief, ordered: (1) decision synthesis + suggested route;
 (2) transparent score with per-dimension rationale; (3) the two company lists
@@ -189,9 +220,12 @@ New capability — need-matching, graph, routing:
 - **T11** Need-hypothesis generator (the four-step chain, falsifiable output).
 - **T12** Two dual-track company lists + graph prioritisation.
 - **T13** Validation capture (company need) + inventor TRL micro-check record.
-- **T14** **Two-axis routing** (need × TRL → four outcomes; pending until both).
+- **T14** Routing (now the readiness × vehicle matrix of Excellence §1.2.4; pending until the fit gate).
 - **T15** Need-matching view + decision/outcome capture + quarterly recalibration.
 - **T16** Governance hardening pass (grounding audit, licence-separation, audit log).
+- **T17** Five-step flow from the Excellence section: gated stages, TTO screening,
+  fit record + fit gate, committee matrix, sprints with gates, park/watch/release,
+  and the flow-first UI (pipeline board + asset stepper). Done; extend, don't rebuild.
 ---
 ## 9. Test fixtures
 Public patent **US10041971B2** (diamond NV-centre scanning sensor) is the standard

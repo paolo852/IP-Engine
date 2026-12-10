@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Pipeline — FORGE{% endblock %}
+{% block content %}
+<h2 class="page">Pipeline</h2>
+<p class="lead">
+  Every asset goes through the same five steps — <em>spend little on many assets, much on few</em>.
+  The Engine screens and maps; people validate and decide at every gate. Each card shows the
+  <strong>one thing to do next</strong> and who does it.
+</p>
+
+{% if note %}<div class="flash good">{{ note }}</div>{% endif %}
+
+{% if total == 0 %}
+  <div class="card empty">
+    No assets yet. <a href="/new">Add an asset</a>, or load the synthetic demo with <code>forge seed</code>.
+  </div>
+{% else %}
+
+<div class="lanes">
+  {% for s in flow %}
+  <div class="lane">
+    <h3>{{ labels[s] }} <span class="n">{{ lanes[s] | length }}</span></h3>
+    <p class="src" style="margin:-4px 4px 8px">{{ owners[s] }}</p>
+    {% for asset, act in lanes[s] %}
+      {% set sc = scores.get(asset.id) %}
+      <a class="acard" href="/asset/{{ asset.id }}">
+        <div class="ttl">{{ asset.title or "(untitled)" }}</div>
+        <div class="nxt"><b>{{ act.who }}:</b> {{ act.what }}</div>
+        {% if act.blocked_by %}<div class="nxt blocked">⚠ {{ act.blocked_by[0] }}{% if act.blocked_by|length > 1 %} (+{{ act.blocked_by|length - 1 }}){% endif %}</div>{% endif %}
+        <div class="meta">
+          <span>{{ asset.asset_type.value.replace('_', ' ') }}</span>
+          {% if sc and sc.engine_score is not none %}<span>score {{ "%.2f"|format(sc.engine_score) }}{% if sc.needs_review(min_coverage) %} · review{% endif %}</span>{% endif %}
+          {% if act.due %}<span class="due {{ 'late' if act.overdue else '' }}">{{ 'overdue · ' if act.overdue else 'due ' }}{{ act.due.isoformat() }}</span>{% endif %}
+        </div>
+      </a>
+    {% else %}
+      <p class="muted" style="font-size:12.5px;margin:4px">—</p>
+    {% endfor %}
+  </div>
+  {% endfor %}
+</div>
+
+<div class="card" style="margin-top:22px">
+  <h2>Out of the active flow</h2>
+  <table>
+    <thead><tr><th>Asset</th><th>Status</th><th>Next</th><th>Review</th></tr></thead>
+    <tbody>
+      {% set ns = namespace(any=false) %}
+      {% for s in off_flow %}{% for asset, act in lanes[s] %}{% set ns.any = true %}
+      <tr>
+        <td><a class="asset" href="/asset/{{ asset.id }}">{{ asset.title or "(untitled)" }}</a></td>
+        <td><span class="pill {{ 'sprint' if s == 'done' else ('park' if s in ('parked','watch') else '') }}">{{ labels[s] }}</span></td>
+        <td class="muted">{{ act.what }}</td>
+        <td>{% if act.due %}<span class="due {{ 'late' if act.overdue else '' }}">{{ act.due.isoformat() }}</span>{% else %}—{% endif %}</td>
+      </tr>
+      {% endfor %}{% endfor %}
+      {% if not ns.any %}<tr><td colspan="4" class="muted">Nothing parked, watch-listed, released or completed yet.</td></tr>{% endif %}
+    </tbody>
+  </table>
+</div>
+
+<p class="src">
+  Learn: the committee agreed with the Engine's suggested path in
+  <strong>{{ agree }}/{{ decided }}</strong> decision{{ '' if decided == 1 else 's' }}
+  (monitored towards 80% — agreement is not evidence of commercial success).
+  {% if overdue %}· <span class="no">{{ overdue }} overdue gate/review{{ '' if overdue == 1 else 's' }}</span>{% endif %}
+  · <a href="/diagnosis">Why is the portfolio dormant?</a>
+</p>
+{% endif %}
+{% endblock %}

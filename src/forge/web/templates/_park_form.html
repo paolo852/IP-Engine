@@ -1,0 +1,11 @@
+<form class="form" method="post" action="/asset/{{ asset.id }}/flow/park">
+  <div class="grid2">
+    <div><label>Park or watch?</label>
+      <select name="kind"><option value="park">Park (review on a date)</option><option value="watch">Watch list (re-screened quarterly, max 24 months)</option></select></div>
+    <div><label>Review date <span class="hint">(optional — defaults applied)</span></label><input type="date" name="review_date"></div>
+  </div>
+  <label>Reason</label><input type="text" name="reason" placeholder="e.g. three adopters interviewed, none confirmed the need">
+  <label>Testable condition for reconsideration</label><input type="text" name="condition" placeholder="e.g. a producer shows interest in sub-1 pJ/bit links">
+  <label>Evidence</label><input type="text" name="evidence">
+  <div class="actions"><button type="submit" class="secondary">Save park record</button></div>
+</form>

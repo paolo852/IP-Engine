@@ -2,7 +2,7 @@
 {% block title %}FORGE — committee dashboard{% endblock %}
 {% block content %}
 <div style="display:flex;align-items:center;gap:12px;margin:0 0 4px">
-  <h2 style="font-size:18px;margin:0">Committee dashboard</h2>
+  <h2 style="font-size:18px;margin:0">All assets</h2>
   <span style="flex:1"></span>
   <a href="/diagnosis" style="text-decoration:none"><button type="button" class="secondary">🩺 Why dormant?</button></a>
   {% if can_ingest %}
@@ -12,8 +12,8 @@
   {% endif %}
 </div>
 <p class="muted" style="margin:0 0 18px">
-  Assets ranked by ventureability. The <em>route</em> is not the score: it is the crossing of the
-  company's need validation and the inventor's TRL — pending until both exist. The engine ranks and evidences; humans decide.
+  Every asset ranked by the Engine's ventureability score. The score ranks; it does not route —
+  the path is chosen by the committee after the fit gate (see the <a href="/">Pipeline</a>).
 </p>
 
 {% if not rows %}
@@ -24,7 +24,7 @@
 {% else %}
 <table>
   <thead>
-    <tr><th>Score</th><th title="the streams' reading of the market signals — NOT the route">Market signal</th><th title="need × TRL: crossing of the company and inventor validations">Route (need × TRL)</th><th>Asset</th><th>Decision</th><th>Outcome</th></tr>
+    <tr><th>Score</th><th title="the streams' reading of the market signals — NOT the route">Market signal</th><th title="readiness × vehicle, pre-filled by the Engine after the fit gate">Suggested path</th><th>Asset</th><th>Decision</th><th>Outcome</th></tr>
   </thead>
   <tbody>
     {% for r in rows %}
@@ -38,7 +38,7 @@
       </td>
       <td>
         {% set rt = routes.get(r.asset_id) %}
-        {% if rt and rt.suggested_route %}<span class="pill" title="{{ rt.rationale }}">→ {{ rt.suggested_route.value }}</span>
+        {% if rt and rt.suggested_path %}<span class="pill" title="{{ rt.rationale }}">→ {{ rt.label }}</span>
         {% else %}<span class="muted" title="{{ rt.rationale if rt else '' }}">⏳ pending</span>{% endif %}
       </td>
       <td><a class="asset" href="/asset/{{ r.asset_id }}">{{ r.title or "(untitled)" }}</a></td>

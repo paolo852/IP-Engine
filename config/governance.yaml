@@ -35,6 +35,9 @@ rbac:
   # default — the stricter gate the graph's GDPR posture requires.
   roles:
     viewer:    [view, view_graph]
-    analyst:   [view, ingest, run_pipeline, view_graph, match, validate, record_trl]
+    # T2M Unit (operators, practitioners, Fellows): screening, mapping, interviews, sprints
+    analyst:   [view, ingest, run_pipeline, view_graph, match, validate, record_trl, run_sprint]
+    # TTO: confirms status, rights and know-how holder (Step 1); approves releases
+    tto:       [view, view_graph, screen, validate, record_trl, run_sprint]
     committee: [view, decide, record_outcome, view_graph, validate]
     admin:     [admin]

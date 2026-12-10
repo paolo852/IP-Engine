@@ -34,6 +34,10 @@ PERMISSIONS = frozenset(
         "match",
         "validate",
         "record_trl",
+        # The five-step flow (Excellence §1.2): the TTO confirms screening; the
+        # sprint lead records gate outcomes.
+        "screen",
+        "run_sprint",
         "admin",
     }
 )

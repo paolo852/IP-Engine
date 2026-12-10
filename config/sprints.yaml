@@ -1,0 +1,48 @@
+# Step 5 sprints (Excellence Table 1.2-4) — CONFIG, not code (rule 3).
+# Each path is a time-boxed programme with ONE defined output and dated gates at
+# which the case can continue, change route or stop. Gate days count from the
+# sprint start. The committee names the lead when it routes the asset; in every
+# sprint an inventor or another know-how holder must take part.
+paths:
+  licensing_sprint:
+    label: "Licensing Sprint"
+    duration_days: 56            # 6-8 weeks
+    lead_role: "TTO licensing officer (with a T2M operator)"
+    output: "Signed licence or option"
+    gates:
+      - {day: 14, name: "Complete asset package: rights, technical data, know-how holder"}
+      - {day: 35, name: "Term sheet on the relevant IP-for-Equity module"}
+      - {day: 56, name: "Signature or stop"}
+  venture_sprint:
+    label: "Venture Sprint"
+    duration_days: 90
+    lead_role: "T2M operator (Day One)"
+    output: "Incorporated venture with a documented route to the rights"
+    gates:
+      - {day: 14, name: "Falsifiable value proposition (inventor evidence, rights/FTO screen, validated need)"}
+      - {day: 55, name: "Initial market and credible adoption evidence"}
+      - {day: 90, name: "Committee decision on incorporation"}
+  codevelopment_sprint:
+    label: "Co-development Sprint"
+    duration_days: 42            # 4-6 weeks
+    lead_role: "T2M practitioner (supervised by an operator)"
+    output: "Joint development roadmap and co-development or option agreement"
+    gates:
+      - {day: 7, name: "Requirements agreed with the company"}
+      - {day: 28, name: "Draft roadmap reviewed by the company"}
+      - {day: 42, name: "Agreement or stop"}
+  maturation_sprint:
+    label: "Maturation Sprint"
+    duration_days: 42            # 4-6 weeks
+    lead_role: "T2M operator"
+    output: "Maturation plan with a named executor and a funding application package"
+    gates:
+      - {day: 14, name: "Technical and commercial gaps and venture hypothesis"}
+      - {day: 42, name: "Plan reviewed by the committee"}
+  direct_licensing:
+    label: "Direct TTO licensing"
+    duration_days: 56
+    lead_role: "TTO licensing officer"
+    output: "Signed licence or option"
+    gates:
+      - {day: 56, name: "Negotiation: signature or stop"}

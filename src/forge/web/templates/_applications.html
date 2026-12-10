@@ -1,0 +1,7 @@
+{% if profile and profile.candidate_applications %}
+<p style="font-weight:600;margin:10px 0 4px">Candidate applications <span class="muted" style="font-weight:400">(in the adopters' industry language — hypotheses until checked)</span></p>
+<table>
+  <thead><tr><th>Application</th><th>End customer</th><th>Use case</th></tr></thead>
+  <tbody>{% for a in profile.candidate_applications %}<tr><td><strong>{{ a.application }}</strong></td><td>{{ a.end_customer or "—" }}</td><td class="muted">{{ a.use_case or "—" }}</td></tr>{% endfor %}</tbody>
+</table>
+{% endif %}

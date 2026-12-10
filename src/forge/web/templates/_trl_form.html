@@ -1,0 +1,11 @@
+{% if can.record_trl %}
+<form class="form" method="post" action="/asset/{{ asset.id }}/flow/trl">
+  <p class="muted" style="margin:4px 0">The inventor answers — the Engine only asks.</p>
+  <div class="row">
+    <label style="margin:0">TRL band</label>
+    <select name="band" style="width:auto">{% for b in trl_form.bands %}<option value="{{ b }}">{{ b }}</option>{% endfor %}</select>
+    {% for q in trl_form.questions %}<label style="margin:0;font-weight:400"><input type="checkbox" name="{{ q.id }}"> {{ q.text }}</label>{% endfor %}
+  </div>
+  <div class="actions"><button type="submit" class="secondary">Record inventor TRL</button></div>
+</form>
+{% else %}<p class="muted">Inventor TRL not recorded yet.</p>{% endif %}

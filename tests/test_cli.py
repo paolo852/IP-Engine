@@ -186,9 +186,12 @@ def test_validate_need_and_trl_cli(session, capsys):
 
 
 def test_route_cli_pending_then_ready(session, capsys):
-    from forge.db.models import NeedOutcome, Track
+    from datetime import date
+
+    from forge.db.models import NeedOutcome
+    from forge.fit import record_fit
     from forge.graph import resolve_company
-    from forge.validation import record_need_validation, record_trl_check
+    from forge.validation import record_trl_check
 
     asset = save_asset(session, synthetic_patent_bundle())
     company, _ = resolve_company(session, name="Aurora Photonics GmbH")
@@ -197,11 +200,13 @@ def test_route_cli_pending_then_ready(session, capsys):
     assert main(["route", str(asset.id)]) == 0
     assert "PENDING" in capsys.readouterr().out
 
-    record_need_validation(session, asset, company_id=company.id, track=Track.producer,
-                           outcome=NeedOutcome.need_confirmed, validated_by="a")
+    record_fit(session, asset, company_id=company.id, adopter_role="producer",
+               outcome=NeedOutcome.need_confirmed, validated_by="f", interview_date=date(2026, 12, 1),
+               problem="p", current_alternative="a", consequence="c", performance_required="r",
+               decision_maker="d", why_asset_fits="w", technical_gaps="none", company_confirmed=True)
     record_trl_check(session, asset, trl_band="6-9", recorded_by="inv")
     assert main(["route", str(asset.id)]) == 0
-    assert "LICENSING" in capsys.readouterr().out
+    assert "LICENSING_SPRINT" in capsys.readouterr().out
 
 
 def test_trl_form_prints_questionnaire(capsys):

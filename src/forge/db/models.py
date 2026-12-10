@@ -17,11 +17,12 @@ from __future__ import annotations
 
 import enum
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     Enum,
     Float,
@@ -377,6 +378,14 @@ class CommitteeDecision(Base):
     engine_routing: Mapped[str | None] = mapped_column(String(32), nullable=True)
     engine_score: Mapped[float | None] = mapped_column(Float, nullable=True)
     engine_coverage: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Step 4 path on the routing matrix (forge.routing.PATHS) + the cell chosen,
+    # the named sprint lead, and the Engine's suggestion at that moment (so the
+    # Engine-committee agreement rate can be measured in "Learn").
+    path: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    readiness: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    vehicle: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    sprint_lead: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    engine_path: Mapped[str | None] = mapped_column(String(32), nullable=True)
     rationale: Mapped[str | None] = mapped_column(Text, nullable=True)
     decided_by: Mapped[str] = mapped_column(String(128), nullable=False)
     decided_at: Mapped[datetime] = mapped_column(
@@ -682,6 +691,24 @@ class NeedValidation(Base):
     )
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
     validated_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    # -- the FIT RECORD (Excellence §1.2.3, Step 3) — what the interview must
+    # establish before the fit gate can pass. The interviewee is recorded by role
+    # only; personal contact data stays in the restricted contact register.
+    adopter_role: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    interviewee_role: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    interview_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    problem: Mapped[str | None] = mapped_column(Text, nullable=True)
+    current_alternative: Mapped[str | None] = mapped_column(Text, nullable=True)
+    consequence: Mapped[str | None] = mapped_column(Text, nullable=True)
+    performance_required: Mapped[str | None] = mapped_column(Text, nullable=True)
+    decision_maker: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    why_asset_fits: Mapped[str | None] = mapped_column(Text, nullable=True)
+    technical_gaps: Mapped[str | None] = mapped_column(Text, nullable=True)
+    company_confirmed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Recorded separately from the need itself: can the company trial, buy, license?
+    can_trial: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    can_buy: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    can_license: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     recorded_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, nullable=False
     )
@@ -718,46 +745,16 @@ class InventorTrlCheck(Base):
     asset: Mapped[Asset] = relationship()
 
 
-class RoutingStatus(str, enum.Enum):
-    """Whether both human validations exist yet for two-axis routing."""
-
-    pending = "pending"  # awaiting a need validation and/or the inventor's TRL
-    ready = "ready"
-
-
-class NeedAxis(str, enum.Enum):
-    """The resolved NEED axis (from need validations)."""
-
-    customer = "customer"
-    producer = "producer"
-    none = "none"  # no confirmed need (denied / no-response)
-
-
-class TrlAxis(str, enum.Enum):
-    """The resolved TRL axis — a reading of the inventor's own band (rule 5)."""
-
-    high = "high"  # ~6-9
-    low = "low"  # ~2-4
-
-
-class RouteType(str, enum.Enum):
-    """The four-outcome routes the two axes cross into (a SUGGESTION only)."""
-
-    venture = "venture"  # venture creation (sprint)
-    licensing = "licensing"
-    maturation = "maturation"  # needs-oriented maturation (signpost external funding)
-    option = "option"  # option / co-development
-    park = "park"  # logged, no route
-
-
 class AssetRouting(Base):
-    """The engine's two-axis routing SUGGESTION for an asset (brief §L4.4).
+    """The Engine's routing SUGGESTION for an asset (Excellence §1.2.4, Step 4).
 
-    Routing is NOT the score: it is the crossing of two HUMAN validations — the
-    need axis (from the company) and the TRL axis (from the inventor). It stays
-    ``pending`` until both records exist, then suggests one of four routes. The
-    committee decides; both the suggestion and (optionally) the committee's
-    decision are stored. One row per asset, recomputed in place.
+    After the fit gate the committee picks a path on a 2x2 matrix — asset
+    readiness (ready to transact / further development) x exploitation vehicle
+    (existing company / new company) -> Licensing / Co-development / Venture /
+    Maturation sprint — or park, watch, release. The Engine pre-fills the matrix
+    from the fit records and the inventor's TRL band, explaining why; it never
+    decides. Recomputed in place, one row per asset. Values validated in
+    forge.routing.
     """
 
     __tablename__ = "asset_routing"
@@ -767,19 +764,10 @@ class AssetRouting(Base):
     asset_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("asset.id", ondelete="CASCADE"), nullable=False
     )
-    status: Mapped[RoutingStatus] = mapped_column(
-        Enum(RoutingStatus, name="routing_status"), nullable=False
-    )
-    need_axis: Mapped[NeedAxis | None] = mapped_column(
-        Enum(NeedAxis, name="need_axis"), nullable=True
-    )
-    trl_axis: Mapped[TrlAxis | None] = mapped_column(
-        Enum(TrlAxis, name="trl_axis"), nullable=True
-    )
-    suggested_route: Mapped[RouteType | None] = mapped_column(
-        Enum(RouteType, name="route_type"), nullable=True
-    )
-    committee_decision: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)  # pending | ready
+    vehicle: Mapped[str | None] = mapped_column(String(16), nullable=True)  # existing | new
+    readiness: Mapped[str | None] = mapped_column(String(16), nullable=True)  # ready | development
+    suggested_path: Mapped[str | None] = mapped_column(String(32), nullable=True)
     rationale: Mapped[str] = mapped_column(Text, nullable=False)
     computed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
@@ -854,3 +842,155 @@ class Contact(Base):
     )
 
     company: Mapped[Company] = relationship(back_populates="contacts")
+
+
+
+# ---------------------------------------------------------------------------
+# The FORGE five-step flow (Excellence §1.2): Screen -> Map adopters -> Validate
+# (fit gate) -> Decide -> Execute, plus park / watch / release. The stage is
+# persisted and every transition is logged (the decision log the method's
+# "Learn" step reads). Values are validated in forge.workflow, stored as text.
+# ---------------------------------------------------------------------------
+class AssetStage(Base):
+    """Where an asset currently is in the five-step flow (one row per asset)."""
+
+    __tablename__ = "asset_stage"
+    __table_args__ = (UniqueConstraint("asset_id", name="uq_asset_stage_asset"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    asset_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("asset.id", ondelete="CASCADE"), nullable=False
+    )
+    stage: Mapped[str] = mapped_column(String(32), nullable=False)
+    wave: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
+    )
+
+    asset: Mapped[Asset] = relationship()
+
+
+class StageEvent(Base):
+    """One transition in the flow: who moved the asset, from where, to where, why."""
+
+    __tablename__ = "stage_event"
+    __table_args__ = (Index("ix_stage_event_asset", "asset_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    asset_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("asset.id", ondelete="CASCADE"), nullable=False
+    )
+    from_stage: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    to_stage: Mapped[str] = mapped_column(String(32), nullable=False)
+    actor: Mapped[str] = mapped_column(String(128), nullable=False)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class ScreeningCheck(Base):
+    """Step 1: the TTO's confirmation of an Engine-screened asset.
+
+    "Public visibility or an absence of public licensing information will never be
+    treated as proof of dormancy": the TTO confirms the real status and the rights,
+    names the person who holds the know-how, and confirms or corrects the reason
+    for inactivity the Engine proposed. Append-only; the latest counts.
+    """
+
+    __tablename__ = "screening_check"
+    __table_args__ = (Index("ix_screening_check_asset", "asset_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    asset_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("asset.id", ondelete="CASCADE"), nullable=False
+    )
+    # stalled | active_development | incomplete_record | non_commercial
+    dormancy_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    # clear | co_ownership_unresolved | restricted | unknown
+    rights_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    know_how_holder: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    # a diagnosis barrier id, "other", or "unknown" (stays open until checked)
+    inactivity_reason: Mapped[str] = mapped_column(String(64), nullable=False)
+    # engine_confirmed | corrected | unknown
+    reason_source: Mapped[str] = mapped_column(String(32), nullable=False)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    checked_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    checked_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
+    )
+
+
+class ParkRecord(Base):
+    """Park / watch / release, with the condition that would reopen the case.
+
+    "A park record specifies the reason, evidence, review date and a testable
+    condition for reconsideration." Release needs the university's approval.
+    """
+
+    __tablename__ = "park_record"
+    __table_args__ = (Index("ix_park_record_asset", "asset_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    asset_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("asset.id", ondelete="CASCADE"), nullable=False
+    )
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)  # park | watch | release
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    evidence: Mapped[str | None] = mapped_column(Text, nullable=True)
+    condition: Mapped[str | None] = mapped_column(Text, nullable=True)
+    review_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    watch_until: Mapped[date | None] = mapped_column(Date, nullable=True)  # 24-month cap
+    owner: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    approved_by: Mapped[str | None] = mapped_column(String(128), nullable=True)  # release
+    created_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
+    )
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class Sprint(Base):
+    """Step 5: a time-boxed programme with ONE defined output and dated gates.
+
+    "Each path is run as a sprint … with gates at which the case can continue,
+    change route or stop." Gates are generated from config/sprints.yaml when the
+    committee routes the asset; the committee names the lead.
+    """
+
+    __tablename__ = "sprint"
+    __table_args__ = (Index("ix_sprint_asset", "asset_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    asset_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("asset.id", ondelete="CASCADE"), nullable=False
+    )
+    path: Mapped[str] = mapped_column(String(32), nullable=False)
+    lead: Mapped[str] = mapped_column(String(128), nullable=False)
+    started_on: Mapped[date] = mapped_column(Date, nullable=False)
+    due_on: Mapped[date] = mapped_column(Date, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)  # running|completed|stopped|rerouted
+    expected_output: Mapped[str] = mapped_column(Text, nullable=False)
+    output: Mapped[str | None] = mapped_column(Text, nullable=True)  # what was actually achieved
+    ended_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+
+    gates: Mapped[list["SprintGate"]] = relationship(
+        back_populates="sprint", cascade="all, delete-orphan", order_by="SprintGate.seq"
+    )
+
+
+class SprintGate(Base):
+    __tablename__ = "sprint_gate"
+    __table_args__ = (Index("ix_sprint_gate_sprint", "sprint_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    sprint_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("sprint.id", ondelete="CASCADE"), nullable=False
+    )
+    seq: Mapped[int] = mapped_column(Integer, nullable=False)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    due_on: Mapped[date] = mapped_column(Date, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)  # pending|passed|stopped|rerouted
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    decided_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    sprint: Mapped[Sprint] = relationship(back_populates="gates")
