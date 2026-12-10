@@ -16,10 +16,19 @@ valorisation is decided by real market evidence, not by a score.
 - It is **NOT** a green-field ML platform, and **NOT** a research project.
 - **Humans decide.** The Engine ranks, evidences, and proposes; the deal-flow
   committee decides. No component ever decides an asset's fate automatically.
-### Scope boundary — two worlds, this Engine serves ONE
-- **Dormant IP NOT in development** (already filed/disclosed, idle) → **THIS Engine**.
-- **IP in development / pre-disclosure** → a SEPARATE tool (Matching Workspace),
-  out of scope here. Do not add pre-disclosure dialogue features to this Engine.
+### Scope — the stock, the new IP, and the Matching Workspace
+Originally this Engine served only dormant stock; the scope was widened (Excellence
+§1.2.2 and §1.2.5) and now covers three connected parts:
+- **Dormant IP NOT in development** (already filed/disclosed, idle) → the five-step
+  flow (screen → map → validate → decide → execute).
+- **New IP** (at disclosure, doctoral result, project's final year) → the light
+  track: a **day-zero brief** replaces screen + map, then the shared validate →
+  decide → execute. Plus an explicit **renewal decision** at each patent deadline.
+- **Matching Workspace** → Need / Capability / Match records, both directions
+  (technology push, market pull), explicit match states, registers (open briefs,
+  watch list). AI drafts become Needs only after a person validates them.
+- Pre-disclosure material is **confidential** (owner + `view_confidential` only)
+  and, in development, **synthetic only** (rule 6) — real disclosures never enter dev.
 ---
 ## 2. Non-negotiable rules (apply to every task)
 1. **Grounding rule.** Every factual sentence the Engine emits carries a pointer to
@@ -226,6 +235,10 @@ New capability — need-matching, graph, routing:
 - **T17** Five-step flow from the Excellence section: gated stages, TTO screening,
   fit record + fit gate, committee matrix, sprints with gates, park/watch/release,
   and the flow-first UI (pipeline board + asset stepper). Done; extend, don't rebuild.
+- **T18** Renewal decisions (renew / narrowed / let lapse / release, config/renewal.yaml),
+  new-IP light track (day-zero brief, filing decision, owner + next step), and the
+  Matching Workspace (Need / Capability / Match, confidential disclosures, registers).
+  Done; extend, don't rebuild.
 ---
 ## 9. Test fixtures
 Public patent **US10041971B2** (diamond NV-centre scanning sensor) is the standard

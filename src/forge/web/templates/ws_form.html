@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}{{ 'New Need' if form == 'need' else 'New Capability' }} — FORGE{% endblock %}
+{% block content %}
+{% if not partner %}<p class="back"><a href="/workspace">&larr; Workspace</a></p>{% endif %}
+{% if form == 'need' %}
+<h2 class="page">{{ 'Tell us about a problem' if partner else 'New Need' }}</h2>
+<p class="lead">A Need is a company's problem in its own words, collected by direct contact or interview{% if partner %} — or sent by a partner company through this channel{% endif %}. It is not a guess: AI-prepared drafts are created by the Engine and must be validated by a person.</p>
+{% if note %}<div class="flash good">{{ note }}</div>{% endif %}
+{% if error %}<div class="flash bad">{{ error }}</div>{% endif %}
+<div class="card">
+<form class="form" method="post" action="/workspace/need">
+  <label>Title</label><input type="text" name="title" placeholder="e.g. Cut rack power in AI clusters">
+  <label>The problem <span class="hint">(as the company describes it)</span></label><textarea name="problem"></textarea>
+  {% if not partner %}
+  <label>Where it came from</label>
+  <select name="source">{% for k, v in NEED_SOURCES.items() if k != 'ai_draft' %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+  <label>Company <span class="hint">(from the relationship graph, or type a name below)</span></label>
+  <select name="company_id"><option value="">—</option>{% for c in companies %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select>
+  {% endif %}
+  <label>Company name</label><input type="text" name="company_name">
+  <label>Sector</label><input type="text" name="sector">
+  <div class="actions"><button type="submit">{{ 'Send' if partner else 'Record Need' }}</button></div>
+</form>
+</div>
+{% else %}
+<h2 class="page">New Capability</h2>
+<p class="lead">A competence, line of research, invention disclosure or result the university could bring to a Need.
+Invention disclosures are confidential: only you and roles allowed to see confidential material can open them, and in development only synthetic ones may be stored.</p>
+{% if error %}<div class="flash bad">{{ error }}</div>{% endif %}
+<div class="card">
+<form class="form" method="post" action="/workspace/capability">
+  <label>Title</label><input type="text" name="title">
+  <label>What it does <span class="hint">(plain words — the Engine matches on these terms)</span></label><textarea name="description"></textarea>
+  <label>Kind</label>
+  <select name="kind">{% for k, v in CAPABILITY_KINDS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+  <label>Research group</label><input type="text" name="group_name">
+  {% if mode == 'development' %}<div class="row"><label style="margin:0"><input type="checkbox" name="synthetic"> Synthetic record (required for disclosures in development)</label></div>{% endif %}
+  <div class="actions"><button type="submit">Open Capability</button></div>
+</form>
+</div>
+{% endif %}
+{% endblock %}

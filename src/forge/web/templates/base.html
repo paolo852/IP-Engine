@@ -18,7 +18,7 @@
     header .spacer { flex:1; }
     .role { font-size:12px; background:#1e293b; padding:4px 10px; border-radius:999px; }
     main { max-width:1180px; margin:24px auto; padding:0 20px; }
-    nav.top { display:flex; gap:4px; margin-left:10px; }
+    nav.top { display:flex; gap:4px; margin-left:10px; flex-wrap:wrap; }
     nav.top a { color:#cbd5e1; text-decoration:none; font-size:14px; padding:6px 12px; border-radius:7px; }
     nav.top a:hover, nav.top a.on { background:#1e293b; color:#fff; }
     h2.page { font-size:22px; margin:0 0 4px; }
@@ -84,7 +84,7 @@
     .flash.good { background:#ecfdf5; border:1px solid #a7f3d0; color:#065f46; }
     .flash.bad { background:#fef2f2; border:1px solid #fecaca; color:#991b1b; }
     @media (max-width: 900px) {
-      .funnel, .lanes { grid-template-columns:1fr; }
+      .funnel, .lanes, .lanes.four { grid-template-columns:1fr; }
       .grid2 { grid-template-columns:1fr; }
       .stepper { flex-direction:column; } .stepper .st { border-right:none; border-bottom:1px solid var(--line); }
       .matrix { grid-template-columns:1fr; }
@@ -122,6 +122,11 @@
                           border-radius:7px; background:#fff; }
     button { background:#0f172a; color:#fff; border-color:#0f172a; cursor:pointer; }
     button.secondary { background:#fff; color:#0f172a; }
+    a.btn { display:inline-block; padding:7px 12px; border-radius:7px; background:#0f172a; color:#fff;
+            text-decoration:none; border:1px solid #0f172a; }
+    a.btn.secondary { background:#fff; color:#0f172a; }
+    h3.sec { font-size:14px; margin:0 0 8px; }
+    .lanes.four { grid-template-columns:repeat(4,minmax(0,1fr)); }
     .back { font-size:13px; }
     .empty { color:var(--muted); padding:30px; text-align:center; }
     .banner { background:#fff7ed; border:1px solid #fed7aa; color:#9a3412; padding:8px 12px;
@@ -144,6 +149,7 @@
     <nav class="top">
       <a href="/" class="{{ 'on' if nav == 'board' else '' }}">Pipeline</a>
       <a href="/assets" class="{{ 'on' if nav == 'assets' else '' }}">All assets</a>
+      <a href="/workspace" class="{{ 'on' if nav == 'workspace' else '' }}">Workspace</a>
       <a href="/diagnosis" class="{{ 'on' if nav == 'diagnosis' else '' }}">Why dormant?</a>
       <a href="/new">+ Add asset</a>
     </nav>

@@ -8,6 +8,8 @@
   {% if score and score.ventureability is not none %} · Engine score <strong>{{ "%.2f"|format(score.ventureability) }}</strong>{% if low_evidence %} (provisional){% endif %}{% endif %}
 </p>
 
+{% if capability %}<p class="src" style="margin:-6px 0 12px">In the Matching Workspace: <a href="/workspace/capability/{{ capability.id }}">{{ capability.title }}</a></p>
+{% elif can.open_capability %}<form method="post" action="/asset/{{ asset.id }}/capability" style="margin:-6px 0 12px"><button type="submit" class="secondary" style="font-size:13px;padding:4px 10px">Open in the Matching Workspace</button></form>{% endif %}
 {% if note %}<div class="flash good">{{ note }}</div>{% endif %}
 {% if error %}<div class="flash bad"><strong>Not yet:</strong> {{ error }}</div>{% endif %}
 {% if profile and 'curated' in profile.model %}
@@ -22,7 +24,7 @@
   <div class="st {{ s.state }}"><span class="dot">{% if s.state == 'done' %}✓{% else %}{{ s.num }}{% endif %}</span>{{ s.name }}</div>
   {% endfor %}
 </div>
-{% if stage not in ('screen','map_adopters','validate','decide','execute') %}
+{% if stage not in ('brief','screen','map_adopters','validate','decide','execute') %}
   <p><span class="pill {{ 'sprint' if stage == 'done' else 'park' }}">{{ stage_label }}</span></p>
 {% endif %}
 
@@ -36,8 +38,54 @@
 </div>
 
 <div class="card step" id="step">
+{# ======================= NEW IP · DAY-ZERO BRIEF ======================= #}
+{% if stage == 'brief' %}
+  <h2>Day-zero brief — {{ TRIGGERS.get(stage_row.trigger, 'new IP') if stage_row else 'new IP' }}</h2>
+  <p class="muted">New IP is not dormant: the point is to prevent dormancy. The brief replaces screening and mapping —
+    candidate applications and named adopters, known relationships first — so the right decision is taken at the right moment.
+    {% if stage_row and stage_row.deadline %}<strong>Window closes {{ stage_row.deadline.isoformat() }}.</strong>{% endif %}</p>
+  {% include "_applications.html" %}
+  {% include "_lists.html" %}
+  {% if can.match %}
+  <form method="post" action="/asset/{{ asset.id }}/flow/match" style="margin-top:10px"><button type="submit" class="secondary" data-busy="Matching…">↻ Generate / refresh adopter lists</button></form>
+  {% endif %}
+  <div class="grid2" style="margin-top:14px">
+    {% if stage_row and stage_row.trigger == 'disclosure' %}
+    <div>
+      <h3>Filing decision <span class="muted" style="font-weight:400">(TTO — filing authority stays institutional)</span></h3>
+      {% if filing %}<p style="font-size:13.5px">{{ FILING_DECISIONS[filing.decision] }}{% if filing.territories %} · {{ filing.territories }}{% endif %} — {{ filing.decided_by }}, {{ filing.decided_at.date().isoformat() }}{% if filing.rationale %}<br><span class="muted">{{ filing.rationale }}</span>{% endif %}</p>{% endif %}
+      {% if can.file %}
+      <form class="form" method="post" action="/asset/{{ asset.id }}/flow/filing">
+        <label>Decision</label>
+        <select name="decision">{% for k, v in FILING_DECISIONS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+        <label>Where <span class="hint">(countries where the adopters are)</span></label><input type="text" name="territories" placeholder="e.g. EP, US">
+        <label>How broadly <span class="hint">(claims that cover the applications in the brief)</span></label><input type="text" name="scope_note">
+        <label>Early adopters <span class="hint">(to contact before publication)</span></label><input type="text" name="early_adopters">
+        <label>Why</label><textarea name="rationale"></textarea>
+        <div class="actions"><button type="submit">Record filing decision</button></div>
+      </form>
+      {% endif %}
+    </div>
+    {% endif %}
+    <div>
+      <h3>Who takes it forward</h3>
+      <p class="src">{% if stage_row and stage_row.trigger == 'doctoral' %}Name who carries the result after the candidate leaves.{% elif stage_row and stage_row.trigger == 'project_end' %}Name an owner and a next step before the consortium dissolves.{% else %}The person accountable for the next move.{% endif %}</p>
+      {% if can.validate %}
+      <form class="form" method="post" action="/asset/{{ asset.id }}/flow/owner">
+        <label>Owner</label><input type="text" name="owner" value="{{ stage_row.owner or '' }}">
+        <label>Next step</label><input type="text" name="next_step" value="{{ stage_row.next_step or '' }}">
+        <label>Window closes <span class="hint">(PhD end, consortium end…)</span></label><input type="date" name="deadline" value="{{ stage_row.deadline.isoformat() if stage_row.deadline else '' }}">
+        <div class="actions"><button type="submit" class="secondary">Save</button></div>
+      </form>
+      {% else %}<p style="font-size:13.5px">{{ stage_row.owner or "No owner yet" }}{% if stage_row.next_step %} — {{ stage_row.next_step }}{% endif %}</p>{% endif %}
+    </div>
+  </div>
+  {% if gate and gate.ok and can.validate %}
+  <form method="post" action="/asset/{{ asset.id }}/flow/advance" style="margin-top:12px"><button type="submit">Brief done → Validate with adopters</button></form>
+  {% endif %}
+
 {# ======================= STEP 1 · SCREEN ======================= #}
-{% if stage == 'screen' %}
+{% elif stage == 'screen' %}
   <h2>Step 1 · Screen — is it really dormant, and why?</h2>
   <p class="muted">The Engine applies the published dormancy rules and proposes a reason for inactivity with its evidence.
     The TTO confirms the real status, the rights and who holds the know-how — public information alone never proves dormancy.</p>
@@ -101,6 +149,17 @@
     <form method="post" action="/asset/{{ asset.id }}/flow/exclude"><button type="submit" class="secondary">Not dormant — take out of the pipeline</button></form>
     {% endif %}
   </div>
+  {% if can_start_new_ip and can.validate %}
+  <details style="margin-top:14px"><summary style="cursor:pointer">This is new IP, not dormant stock — start the day-zero brief instead</summary>
+    <form class="form" method="post" action="/asset/{{ asset.id }}/flow/new-ip">
+      <label>Moment</label>
+      <select name="trigger">{% for k, v in TRIGGERS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+      <label>Window closes <span class="hint">(PhD end, consortium end, filing deadline)</span></label><input type="date" name="deadline">
+      <label>Owner <span class="hint">(optional)</span></label><input type="text" name="owner">
+      <div class="actions"><button type="submit" class="secondary">Start the new-IP track</button></div>
+    </form>
+  </details>
+  {% endif %}
 
 {# ======================= STEP 2 · MAP ADOPTERS ======================= #}
 {% elif stage == 'map_adopters' %}
@@ -308,8 +367,34 @@
 {% endif %}
 </div>
 
+<!-- renewal: an explicit decision at each deadline ------------------------->
+{% if renewal %}
+{% set days = (renewal.due_on - today).days %}
+<div class="card" {% if days <= renewal_window and not renewal_decided %}style="border:2px solid #9a6700"{% endif %}>
+  <h2>Renewal deadline {{ renewal.due_on.isoformat() }} <span class="muted" style="font-weight:400">· in {{ days }} days</span></h2>
+  {% if renewal_decided %}
+    <p style="margin:0">Decided: <strong>{{ RENEWAL_DECISIONS[renewal_decided.decision] }}</strong> by {{ renewal_decided.decided_by }}{% if renewal_decided.rationale %} — <span class="muted">{{ renewal_decided.rationale }}</span>{% endif %}
+    {% if renewal_decided.engine_suggestion and renewal_decided.engine_suggestion != renewal_decided.decision %}<br><span class="src">Engine had suggested: {{ RENEWAL_DECISIONS[renewal_decided.engine_suggestion] }}</span>{% endif %}</p>
+  {% else %}
+    <p style="margin:0 0 4px">Engine's suggestion: <strong>{{ RENEWAL_DECISIONS[renewal.suggestion] if renewal.suggestion else 'none yet' }}</strong></p>
+    <ul style="margin:0 0 8px 18px;padding:0;font-size:13.5px">{% for r in renewal.reasons %}<li>{{ r }}</li>{% endfor %}</ul>
+    {% if days > renewal_window %}<p class="src">The decision opens {{ renewal_window }} days before the deadline.</p>
+    {% elif can.renew %}
+    <form class="form" method="post" action="/asset/{{ asset.id }}/flow/renewal">
+      <input type="hidden" name="due_on" value="{{ renewal.due_on.isoformat() }}">
+      <label>Decision <span class="hint">(people decide; savings count only for documented release decisions)</span></label>
+      <select name="decision">{% for k, v in RENEWAL_DECISIONS.items() %}<option value="{{ k }}" {{ 'selected' if k == renewal.suggestion }}>{{ v }}</option>{% endfor %}</select>
+      <label>Rationale <span class="hint">(required to let it lapse or release)</span></label><textarea name="rationale"></textarea>
+      <label>Approved by <span class="hint">(release only — the university's approval)</span></label><input type="text" name="approved_by">
+      <div class="actions"><button type="submit">Record renewal decision</button></div>
+    </form>
+    {% endif %}
+  {% endif %}
+</div>
+{% endif %}
+
 <!-- inventor TRL: asked early, never estimated ---------------------------->
-{% if stage in ('screen', 'map_adopters', 'validate') %}
+{% if stage in ('brief', 'screen', 'map_adopters', 'validate') %}
 <div class="card">
   <h2>Inventor TRL micro-check <span class="muted" style="font-weight:400;font-size:12px">(asked early; the Engine never estimates TRL)</span></h2>
   {% if trl %}<p style="margin:0">Inventor band <strong>{{ trl.trl_band }}</strong> — recorded {{ trl.recorded_at.date().isoformat() }} by {{ trl.recorded_by }}.</p>
@@ -325,7 +410,7 @@
     <thead><tr><th>When</th><th>Move</th><th>By</th><th>Why</th></tr></thead>
     <tbody>
       {% for e in history | reverse %}
-      <tr><td class="src">{{ e.at.strftime('%Y-%m-%d %H:%M') }}</td><td>{{ (e.from_stage or '—').replace('_',' ') }} → <strong>{{ e.to_stage.replace('_',' ') }}</strong></td><td>{{ e.actor }}</td><td class="muted">{{ e.note or '' }}</td></tr>
+      <tr><td class="src">{{ e.at.strftime('%Y-%m-%d %H:%M') }}</td><td>{{ (e.from_stage or '—').replace('_',' ').replace('brief','day-zero brief') }} → <strong>{{ e.to_stage.replace('_',' ').replace('brief','day-zero brief') }}</strong></td><td>{{ e.actor }}</td><td class="muted">{{ e.note or '' }}</td></tr>
       {% endfor %}
     </tbody>
   </table>

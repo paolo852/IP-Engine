@@ -15,7 +15,7 @@ from fastapi.responses import RedirectResponse
 
 from ..governance import AuthorizationError, authorize
 
-STEP_PERMISSION = {"screen": "screen", "map_adopters": "match", "validate": "validate"}
+STEP_PERMISSION = {"screen": "screen", "map_adopters": "match", "validate": "validate", "brief": "validate"}
 # The permission needed to act on an asset in each stage (for the "your role" notice).
 ACT_PERMISSION = dict(STEP_PERMISSION, decide="decide", execute="run_sprint", parked="validate",
                       watch="validate", done="record_outcome")
@@ -35,8 +35,11 @@ def _yes(value: str | None) -> bool | None:
 def stepper(session, asset_id, stage: str) -> list[dict]:
     """The 1-5 step indicator: done / current / todo (off-flow: up to the furthest
     step the asset reached)."""
-    from ..workflow import FLOW, STAGE_LABELS, stage_history
+    from ..workflow import FLOW, STAGE_LABELS, get_stage_row, stage_history
 
+    row = get_stage_row(session, asset_id)
+    if row is not None and row.track == "new_ip":
+        return _light_stepper(stage)
     steps = FLOW[:5]
     if stage in steps:
         reached = steps.index(stage)
@@ -53,6 +56,22 @@ def stepper(session, asset_id, stage: str) -> list[dict]:
             state = "stopped"
         num, _, name = STAGE_LABELS[key].partition(" · ")
         out.append({"key": key, "num": num, "name": name, "state": state})
+    return out
+
+
+def _light_stepper(stage: str) -> list[dict]:
+    """New IP: the day-zero brief replaces steps 1-2, then the shared steps."""
+    from ..workflow import LIGHT_FLOW, STAGE_LABELS
+
+    steps = LIGHT_FLOW[:4]
+    reached = steps.index(stage) if stage in steps else (len(steps) if stage == "done" else 0)
+    out = []
+    for i, key in enumerate(steps):
+        state = "done" if i < reached else ("current" if i == reached and stage in steps else "todo")
+        if stage not in steps and stage != "done" and i == reached:
+            state = "stopped"
+        name = STAGE_LABELS[key].partition(" · ")[2] or STAGE_LABELS[key]
+        out.append({"key": key, "num": str(i + 1), "name": name, "state": state})
     return out
 
 
@@ -78,8 +97,23 @@ def asset_flow_context(session, asset, principal, can, cfgs: dict, *, today: dat
         stage_history,
     )
 
+    from ..renewal import DECISIONS, load_renewal_config, renewal_brief
+    from ..workflow import FILING_DECISIONS, TRIGGERS, get_stage_row, latest_filing
+
     today = today or date.today()
     stage = get_stage(session, asset.id)
+    stage_row = get_stage_row(session, asset.id)
+    renewal_cfg = load_renewal_config(f"{cfgs['config_dir']}/renewal.yaml")
+    renewal = None
+    if asset.asset_type.value == "patent":
+        renewal = renewal_brief(session, asset, today=today, cfg=renewal_cfg, trl_cfg=cfgs["trl"],
+                                diagnosis_cfgs=cfgs["diagnosis"])
+        if renewal.due_on is None:
+            renewal = None
+    from ..db.models import RenewalDecision, WsCapability
+
+    renewals = list(session.query(RenewalDecision).filter_by(asset_id=asset.id)
+                    .order_by(RenewalDecision.due_on.desc()))
     diagnosis = diagnose_asset(session, asset, **cfgs["diagnosis"])
     specs = load_sprints_config(f"{cfgs['config_dir']}/sprints.yaml")
     sprint = current_sprint(session, asset.id)
@@ -128,7 +162,22 @@ def asset_flow_context(session, asset, principal, can, cfgs: dict, *, today: dat
         "can_act": can(principal, ACT_PERMISSION[stage]) if stage in ACT_PERMISSION else True,
         "can": {p: can(principal, p) for p in (
             "screen", "match", "validate", "record_trl", "decide", "run_sprint",
-            "record_outcome", "delete_asset")},
+            "record_outcome", "delete_asset", "renew", "file", "open_capability")},
+        # new IP (Excellence §1.2.5)
+        "track": stage_row.track if stage_row else "stock",
+        "stage_row": stage_row,
+        "filing": latest_filing(session, asset.id),
+        "TRIGGERS": TRIGGERS,
+        "FILING_DECISIONS": FILING_DECISIONS,
+        "can_start_new_ip": stage == "screen" and not stage_history(session, asset.id)
+        and asset.asset_type.value != "patent",
+        # renewal (Excellence §1.2.5, "At renewal")
+        "renewal": renewal,
+        "renewal_window": renewal_cfg.window_days,
+        "renewal_decided": next((r for r in renewals if renewal and r.due_on == renewal.due_on), None),
+        "renewals": renewals,
+        "RENEWAL_DECISIONS": DECISIONS,
+        "capability": session.query(WsCapability).filter_by(asset_id=asset.id).first(),
     }
 
 
@@ -313,3 +362,52 @@ def register_flow_routes(app: FastAPI, *, session_factory, principal_fn, gov, cf
             reopen(session, asset, actor=principal.name, new_evidence=new_evidence)
             return "Reopened at the fit gate on new evidence."
         return _run(asset_id, "validate", fn)
+
+    # -- new IP: the light track ----------------------------------------------
+    @app.post("/asset/{asset_id}/flow/new-ip")
+    def flow_new_ip(asset_id: str, trigger: str = Form(...), deadline: str = Form(""), owner: str = Form("")):
+        from ..workflow import TRIGGERS, start_new_ip
+
+        def fn(session, asset, principal):
+            start_new_ip(session, asset, trigger=trigger, actor=principal.name,
+                         deadline=_parse_date(deadline), owner=owner or None)
+            return f"On the new-IP track: {TRIGGERS[trigger].split(' — ')[0].lower()}. Prepare the day-zero brief."
+        return _run(asset_id, "validate", fn)
+
+    @app.post("/asset/{asset_id}/flow/filing")
+    def flow_filing(asset_id: str, decision: str = Form(...), territories: str = Form(""),
+                    scope_note: str = Form(""), early_adopters: str = Form(""), rationale: str = Form("")):
+        from ..workflow import FILING_DECISIONS, record_filing
+
+        def fn(session, asset, principal):
+            record_filing(session, asset, decision=decision, decided_by=principal.name, territories=territories,
+                          scope_note=scope_note, early_adopters=early_adopters, rationale=rationale)
+            return f"Filing decision recorded: {FILING_DECISIONS[decision]}."
+        return _run(asset_id, "file", fn)
+
+    @app.post("/asset/{asset_id}/flow/owner")
+    def flow_owner(asset_id: str, owner: str = Form(""), next_step: str = Form(""), deadline: str = Form("")):
+        from ..workflow import set_owner
+
+        def fn(session, asset, principal):
+            set_owner(session, asset, owner=owner, next_step=next_step, deadline=_parse_date(deadline))
+            return "Owner and next step saved."
+        return _run(asset_id, "validate", fn)
+
+    # -- renewal ----------------------------------------------------------------
+    @app.post("/asset/{asset_id}/flow/renewal")
+    def flow_renewal(asset_id: str, due_on: str = Form(...), decision: str = Form(...),
+                     rationale: str = Form(""), approved_by: str = Form("")):
+        from ..renewal import DECISIONS, decide_renewal, load_renewal_config, renewal_brief
+
+        def fn(session, asset, principal):
+            due = _parse_date(due_on)
+            if due is None:
+                raise ValueError("invalid renewal deadline")
+            brief = renewal_brief(session, asset, today=date.today(),
+                                  cfg=load_renewal_config(f"{cfgs['config_dir']}/renewal.yaml"),
+                                  trl_cfg=cfgs["trl"], diagnosis_cfgs=cfgs["diagnosis"])
+            decide_renewal(session, asset, due_on=due, decision=decision, decided_by=principal.name,
+                           brief=brief, rationale=rationale, approved_by=approved_by or None)
+            return f"Renewal decision for {due.isoformat()}: {DECISIONS[decision]}."
+        return _run(asset_id, "renew", fn)

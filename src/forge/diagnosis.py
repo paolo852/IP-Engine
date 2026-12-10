@@ -389,7 +389,13 @@ def portfolio_diagnosis(
     reasons dominate why IP stays dormant (kick-off: J. Pérez Rodríguez)."""
     tallies = {bid: BarrierTally(bid, spec["label"]) for bid, spec in cfg.barriers.items()}
     diagnoses: list[Diagnosis] = []
+    from .db.models import AssetStage
+
+    # New IP on the light track is not dormant stock — it is not diagnosed here.
+    new_ip = set(session.execute(select(AssetStage.asset_id).where(AssetStage.track == "new_ip")).scalars())
     for asset in session.execute(select(Asset).order_by(Asset.created_at)).scalars():
+        if asset.id in new_ip:
+            continue
         d = diagnose_asset(session, asset, cfg=cfg, trl_cfg=trl_cfg, dormancy_cfg=dormancy_cfg, as_of=as_of)
         diagnoses.append(d)
         for f in d.findings:

@@ -16,6 +16,26 @@
   </div>
 {% else %}
 
+{% if lanes['brief'] or renewals_due %}
+<div class="grid2" style="margin-bottom:18px">
+  <div class="card" style="margin:0">
+    <h2>New IP · day-zero briefs <span class="muted" style="font-weight:400">— act before the window closes</span></h2>
+    {% for asset, act in lanes['brief'] %}
+      <p style="margin:0 0 8px"><a class="asset" href="/asset/{{ asset.id }}">{{ asset.title }}</a><br>
+      <span class="src"><b>{{ act.who }}:</b> {{ act.what }}</span>
+      {% if act.due %} <span class="due {{ 'late' if act.overdue else '' }}">{{ 'overdue · ' if act.overdue else 'closes ' }}{{ act.due.isoformat() }}</span>{% endif %}</p>
+    {% else %}<p class="muted" style="font-size:13.5px">No new IP in preparation. Open one from an asset's Step 1 (“this is new IP”).</p>{% endfor %}
+  </div>
+  <div class="card" style="margin:0">
+    <h2>Renewals due <span class="muted" style="font-weight:400">— an explicit decision at each deadline</span></h2>
+    {% for asset, d, days in renewals_due %}
+      <p style="margin:0 0 8px"><a class="asset" href="/asset/{{ asset.id }}">{{ asset.title }}</a><br>
+      <span class="src">TTO: renew, narrow, let lapse or release</span> <span class="due {{ 'late' if days < 30 else '' }}">{{ d.isoformat() }} · {{ days }} days</span></p>
+    {% else %}<p class="muted" style="font-size:13.5px">No renewal deadline in the next window.</p>{% endfor %}
+  </div>
+</div>
+{% endif %}
+
 <div class="lanes">
   {% for s in flow %}
   <div class="lane">

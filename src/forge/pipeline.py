@@ -38,7 +38,7 @@ from .config import (
     load_taxonomy_config,
 )
 from .db.models import Asset
-from .dormancy import DormancyAssessment, assess_asset
+from .dormancy import DormancyAssessment, assess_asset, has_dormancy_ruleset
 from .enrichment.profiling import AssetProfile, _dedup, build_profile
 from .llm.provider import LLMProvider
 from .output.brief import BriefInputs, MarketContextBrief, build_brief
@@ -147,9 +147,10 @@ class Pipeline:
         result = AssetPipelineResult(asset_id=asset.id)
 
         try:
-            result.dormancy = assess_asset(
-                asset, self.cfg.dormancy, as_of=self.cfg.as_of, org=self.cfg.organisation
-            )
+            if has_dormancy_ruleset(asset):
+                result.dormancy = assess_asset(
+                    asset, self.cfg.dormancy, as_of=self.cfg.as_of, org=self.cfg.organisation
+                )
         except Exception as exc:  # noqa: BLE001 - isolate the step
             result.errors.append(f"dormancy: {exc}")
 

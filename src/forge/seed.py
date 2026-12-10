@@ -146,6 +146,7 @@ class _Spec:
     fee_status: str
     classification_codes: list | None = None
     co_owners: list | None = None
+    asset_type: str = "patent"
 
 
 _DEMO_SPECS: list[_Spec] = [
@@ -254,6 +255,46 @@ _DEMO_SPECS: list[_Spec] = [
         fee_status="paid",
         classification_codes=["G01N 27/12"],
     ),
+    # New IP on the light track (Excellence §1.2.5) — not dormant stock.
+    _Spec(
+        locator="synthetic://demo/thesis/PHD-FAKE-2001",
+        title="Self-healing polymer coating against leading-edge erosion of wind blades",
+        abstract=(
+            "A doctoral result: a microcapsule polymer coating that seals rain-erosion "
+            "pits on wind turbine blades at ambient temperature, extending the interval "
+            "between leading-edge repairs."
+        ),
+        claims=(
+            "A coating comprising a polyurethane matrix and healing-agent microcapsules "
+            "that rupture under impact. Field-like rain-erosion rig tests show pits sealing "
+            "within 48 hours."
+        ),
+        inventors=["M. Romano (PhD candidate)", "P. Gallo (supervisor)"],
+        owners=["Synthetic University"],
+        legal_status="unpublished thesis",
+        key_dates={"defence_date": "2027-04-15"},
+        fee_status="n/a",
+        asset_type="thesis",
+    ),
+    _Spec(
+        locator="synthetic://demo/project/PRJ-FAKE-3001",
+        title="Digital twin for predictive maintenance of water distribution networks",
+        abstract=(
+            "A project result: a hydraulic digital twin that predicts pipe bursts and "
+            "leakage in water distribution networks from pressure and flow sensors, so "
+            "utilities can plan maintenance before failures."
+        ),
+        claims=(
+            "A software model calibrated on live pressure and flow data that ranks pipe "
+            "segments by burst risk. Validated on a synthetic network of 400 km."
+        ),
+        inventors=["N. Greco", "S. Fontana"],
+        owners=["Synthetic University", "Synthetic Water Consortium"],
+        legal_status="project result",
+        key_dates={"project_start": "2023-07-01", "project_end": "2027-06-30"},
+        fee_status="n/a",
+        asset_type="project_result",
+    ),
 ]
 
 
@@ -296,6 +337,24 @@ _DEMO_MARKETS: dict = {
             "industry_terms": ["chemical recycling", "enzymatic recycling", "monomer recovery"],
         }],
     },
+    "Self-healing polymer coating against leading-edge erosion of wind blades": {
+        "technology_summary": "Microcapsule self-healing polyurethane coating",
+        "applications": [{
+            "value": "Fewer blade repairs for offshore wind operators",
+            "end_customer": "offshore wind operators",
+            "use_case": "cutting downtime from leading-edge erosion repairs",
+            "industry_terms": ["wind turbine maintenance", "blade coatings", "offshore wind"],
+        }],
+    },
+    "Digital twin for predictive maintenance of water distribution networks": {
+        "technology_summary": "Hydraulic digital twin for burst prediction",
+        "applications": [{
+            "value": "Predictive maintenance for water networks",
+            "end_customer": "water utilities",
+            "use_case": "reducing leakage and pipe bursts",
+            "industry_terms": ["water utilities", "leak detection", "asset management software"],
+        }],
+    },
 }
 
 # A SYNTHETIC relationship graph (rule 6 / brief §9: invented companies and ties,
@@ -317,6 +376,10 @@ _DEMO_GRAPH: list[dict] = [
      "type": "collaborative_project", "layer": 0, "topic": "ENZYCYCLE-SYN", "ref": "synthetic:project:DEMO-05"},
     {"name": "PackRight Packaging SA", "country": "FR", "sector": "packaging converters",
      "type": "collaborative_project", "layer": 0, "topic": "ENZYCYCLE-SYN", "ref": "synthetic:project:DEMO-05"},
+    {"name": "Aeolus Blade Services A/S", "country": "DK", "sector": "wind turbine maintenance",
+     "type": "collaborative_project", "layer": 0, "topic": "BLADECARE-SYN", "ref": "synthetic:project:DEMO-06"},
+    {"name": "Aqualis Water Utilities S.p.A.", "country": "IT", "sector": "water utilities",
+     "type": "research_contract", "layer": 1, "topic": "AQUATWIN-SYN", "ref": "synthetic:contract:DEMO-07"},
 ]
 
 # Where each demo asset sits in the five-step flow, so every screen of the method
@@ -371,6 +434,12 @@ _DEMO_FLOW: dict = {
                 technical_gaps="none")),
         ],
         "committee": ("venture_sprint", "L. Ferri (Day One operator)", 20)},
+    # New IP — day-zero briefs (light track)
+    "Self-healing polymer coating against leading-edge erosion of wind blades": {
+        "stage": "brief", "trigger": "doctoral", "deadline": "2027-04-15"},
+    "Digital twin for predictive maintenance of water distribution networks": {
+        "stage": "brief", "trigger": "project_end", "deadline": "2027-06-30",
+        "owner": "N. Greco", "next_step": "Pilot proposal to Aqualis before the consortium closes"},
 }
 
 
@@ -385,7 +454,7 @@ def synthetic_demo_bundles() -> list[AssetBundle]:
             retrieved_at=datetime(2026, 1, 15, tzinfo=timezone.utc),
         )
         asset = Asset(
-            asset_type=AssetType.patent,
+            asset_type=AssetType(spec.asset_type),
             source_layer="L1.synthetic",
             title=spec.title,
             abstract=spec.abstract,
@@ -591,13 +660,19 @@ def _seed_need_matching(session: Session) -> None:
             run_matching(session, asset, cfg=needs_cfg)
 
     _seed_flow(session, assets, companies)
+    _seed_workspace(session, assets, companies)
 
     cfgs = dict(
         cfg=load_diagnosis_config("config/diagnosis.yaml"),
         trl_cfg=load_trl_config("config/trl.yaml"),
         dormancy_cfg=load_dormancy_config("config/dormancy.yaml"),
     )
+    from .workflow import get_stage_row
+
     for asset in assets.values():
+        row = get_stage_row(session, asset.id)
+        if row is not None and row.track == "new_ip":
+            continue  # new IP is not dormant stock: no dormancy diagnosis baseline
         if not session.query(DiagnosisSnapshot).filter_by(asset_id=asset.id).first():
             snapshot_diagnosis(session, asset, trigger="manual", **cfgs)
 
@@ -612,13 +687,27 @@ def _seed_flow(session: Session, assets: dict, companies: dict) -> None:
     from .fit import record_fit
     from .sprints import load_sprints_config
     from .validation import record_trl_check
-    from .workflow import FLOW, advance, committee_decide, record_screening, sprint_pass_gate
+    from .workflow import (
+        FLOW,
+        advance,
+        committee_decide,
+        record_screening,
+        set_owner,
+        sprint_pass_gate,
+        start_new_ip,
+    )
 
     today = date.today()
     trl_cfg = load_trl_config("config/trl.yaml")
     for title, plan in _DEMO_FLOW.items():
         asset = assets.get(title)
         if asset is None or session.query(AssetStage).filter_by(asset_id=asset.id).first():
+            continue
+        if plan["stage"] == "brief":
+            start_new_ip(session, asset, trigger=plan["trigger"], actor="demo T2M Unit",
+                         deadline=date.fromisoformat(plan["deadline"]), owner=plan.get("owner"))
+            if plan.get("next_step"):
+                set_owner(session, asset, owner=plan.get("owner"), next_step=plan["next_step"])
             continue
         target = FLOW.index(plan["stage"])
         if target == 0:
@@ -648,12 +737,96 @@ def _seed_flow(session: Session, assets: dict, companies: dict) -> None:
             sprint_pass_gate(session, asset, by=lead, note="value proposition substantiated")
 
 
+def _seed_workspace(session: Session, assets: dict, companies: dict) -> None:
+    """Matching Workspace demo (idempotent): Needs from interviews, a partner channel
+    and AI drafts; Capabilities from pipeline assets, a research line and a
+    SYNTHETIC confidential disclosure; Matches in several states."""
+    from .db.models import WsNeed
+    from .workspace import (
+        add_note,
+        capability_from_asset,
+        create_capability,
+        create_need,
+        draft_needs_from_roadmaps,
+        move_match,
+        propose_match,
+    )
+
+    if session.query(WsNeed).filter(WsNeed.entered_by.like("demo%")).first():
+        return
+    by = "demo T2M Fellow"
+
+    def company(name):
+        return companies[name].id if name in companies else None
+
+    rack = create_need(session, title="Cut rack power in AI clusters",
+                       problem="Rack power is our binding constraint: electrical links eat the energy budget "
+                               "of dense AI accelerator racks.",
+                       source="interview", entered_by=by, company_id=company("Nordic Hyperscale Data AB"),
+                       company_name="Nordic Hyperscale Data AB", sector="hyperscale data centre")
+    pfas = create_need(session, title="Remove PFAS from drinking water at plant scale",
+                       problem="New limits on PFAS in drinking water: our activated-carbon filters saturate "
+                               "too fast and treatment costs are rising.",
+                       source="partner_channel", entered_by="demo partner (Aqualis)",
+                       company_id=company("Aqualis Water Utilities S.p.A."),
+                       company_name="Aqualis Water Utilities S.p.A.", sector="water utilities")
+    erosion = create_need(session, title="Repair leading-edge erosion without stopping the turbine",
+                          problem="Leading-edge erosion of wind blades forces costly rope-access repairs and "
+                                  "downtime on offshore wind farms.",
+                          source="interview", entered_by=by, company_id=company("Aeolus Blade Services A/S"),
+                          company_name="Aeolus Blade Services A/S", sector="wind turbine maintenance")
+    create_need(session, title="Detect hydrogen leaks in electrolyser halls cheaply",
+                problem="Every electrolyser stack needs leak detection; certified detectors are expensive "
+                        "and powered.",
+                source="interview", entered_by=by, company_name="(not yet named — trade-fair contact)",
+                sector="green hydrogen")
+    draft_needs_from_roadmaps(session, by="demo engine")
+
+    photonic = assets.get("Low-power photonic interconnect for edge AI accelerators")
+    thesis = assets.get("Self-healing polymer coating against leading-edge erosion of wind blades")
+    cap_ph = capability_from_asset(session, photonic, opened_by="demo T2M Unit") if photonic else None
+    cap_th = capability_from_asset(session, thesis, opened_by="demo T2M Unit") if thesis else None
+    for title in ("Printed hydrogen leak sensor for electrolyser stacks",
+                  "Digital twin for predictive maintenance of water distribution networks"):
+        if assets.get(title):
+            capability_from_asset(session, assets[title], opened_by="demo T2M Unit")
+    create_capability(session, title="Membrane separation and water treatment lab",
+                      description="Research line on membrane separation for water treatment and "
+                                  "drinking water purification.",
+                      kind="research_line", opened_by="demo Prof. Marino", group_name="Process Engineering",
+                      owner="demo Prof. Marino", synthetic=True)
+    disclosure = create_capability(
+        session, title="Graphene-oxide membrane that captures PFAS (pre-disclosure)",
+        description="Invention disclosure: a graphene-oxide membrane that adsorbs PFAS from drinking water "
+                    "and regenerates in place. Not yet filed.",
+        kind="disclosure", opened_by="demo Prof. Marino", group_name="Process Engineering",
+        owner="demo Prof. Marino", synthetic=True)
+
+    if cap_ph:
+        m = propose_match(session, rack, cap_ph, proposed_by="engine")
+        move_match(session, m, "in_dialogue", actor=by)
+        add_note(session, m, actor=by, text="Call with Nordic: power cap of 40 kW per rack; target <1 pJ/bit.")
+        move_match(session, m, "direction_decided", actor="demo committee",
+                   text="Venture Sprint with Nordic as first design partner")
+    m = propose_match(session, pfas, disclosure, proposed_by="engine")
+    move_match(session, m, "in_dialogue", actor="demo TTO")
+    add_note(session, m, actor="demo TTO", text="NDA signed before any technical detail was shared; "
+                                                "filing decision pending.")
+    if cap_th:
+        propose_match(session, erosion, cap_th, proposed_by="engine")
+
+
 def reset_demo(session: Session) -> int:
     """Delete the synthetic demo assets (and everything derived from them) plus the
     synthetic demo graph, so `forge seed` can rebuild the current demo cleanly."""
     from .db.models import Company
     from .repository import delete_asset
 
+    from .db.models import WsCapability, WsNeed
+
+    session.query(WsNeed).filter(WsNeed.entered_by.like("demo%")).delete(synchronize_session=False)
+    session.query(WsCapability).filter(WsCapability.opened_by.like("demo%")).delete(synchronize_session=False)
+    session.commit()
     removed = 0
     for asset in _demo_assets(session).values():
         removed += int(delete_asset(session, asset.id))

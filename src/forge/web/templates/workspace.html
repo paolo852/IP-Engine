@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Matching Workspace — FORGE{% endblock %}
+{% block content %}
+<h2 class="page">Matching Workspace</h2>
+<p class="lead">
+  Where researchers, the TTO and venture builders work around a <strong>market need</strong>: a
+  <em>Need</em> (a company's problem, in its words), a <em>Capability</em> (a competence, line of research,
+  disclosure or result) and the <em>Match</em> between them, where the conversation and every decision are recorded.
+  It works both ways — push a capability towards needs, or pull capabilities towards a need.
+</p>
+{% if note %}<div class="flash good">{{ note }}</div>{% endif %}
+{% if error %}<div class="flash bad">{{ error }}</div>{% endif %}
+
+<div class="actions" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px">
+  {% if can.workspace %}<a class="btn" href="/workspace/need/new">+ Need</a>{% endif %}
+  {% if can.open_capability %}<a class="btn secondary" href="/workspace/capability/new">+ Capability</a>{% endif %}
+  {% if can.workspace %}<form method="post" action="/workspace/drafts" style="margin:0"><button type="submit" class="secondary" data-busy="Drafting…">Draft Needs from roadmaps (AI)</button></form>{% endif %}
+</div>
+
+<h3 class="sec">Matches <span class="muted" style="font-weight:400">· {{ ev.total }} in total, {{ ev.reached_dialogue }} reached a real dialogue, {{ ev.converted }} converted</span></h3>
+<div class="lanes">
+  {% for s, items in columns %}
+  <div class="lane">
+    <h3>{{ STATE_LABELS[s] }} <span class="n">{{ items | length }}</span></h3>
+    {% for m in items %}
+      <a class="acard" href="/workspace/match/{{ m.id }}">
+        <div class="ttl">{{ m.need.title }}</div>
+        <div class="nxt">↔ {% if m.capability_id in visible %}{{ m.capability.title }}{% else %}<span class="muted">confidential capability</span>{% endif %}</div>
+        <div class="meta">{% if m.need.company_name %}<span>{{ m.need.company_name }}</span>{% endif %}{% if m.direction %}<span>→ {{ m.direction }}</span>{% endif %}</div>
+      </a>
+    {% else %}<p class="muted" style="font-size:12.5px;margin:4px">—</p>{% endfor %}
+  </div>
+  {% endfor %}
+</div>
+{% if archived %}<p class="src">Archived: {% for m in archived %}<a href="/workspace/match/{{ m.id }}">{{ m.need.title }}</a> ({{ m.archive_reason }}){% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+
+<div class="grid2" style="margin-top:20px">
+  <div class="card">
+    <h2>Needs <span class="muted" style="font-weight:400">· validated</span></h2>
+    {% for n in needs %}
+      <p style="margin:0 0 8px"><a class="asset" href="/workspace/need/{{ n.id }}">{{ n.title }}</a><br>
+      <span class="src">{{ n.company_name or "company not named" }} · {{ NEED_SOURCES[n.source] }}</span></p>
+    {% else %}<p class="muted">No validated Needs yet.</p>{% endfor %}
+    {% if drafts %}
+      <h3>AI drafts awaiting a person <span class="muted" style="font-weight:400">({{ drafts | length }}) — never matched until validated</span></h3>
+      {% for n in drafts[:6] %}<p style="margin:0 0 6px;font-size:13.5px"><a href="/workspace/need/{{ n.id }}">{{ n.title }}</a> <span class="pill">draft</span></p>{% endfor %}
+      {% if drafts | length > 6 %}<p class="src">… and {{ drafts | length - 6 }} more.</p>{% endif %}
+    {% endif %}
+  </div>
+  <div class="card">
+    <h2>Capabilities</h2>
+    {% for c in caps %}
+      <p style="margin:0 0 8px"><a class="asset" href="/workspace/capability/{{ c.id }}">{{ c.title }}</a>
+      {% if c.confidential %}<span class="pill park">confidential</span>{% endif %}<br>
+      <span class="src">{{ CAPABILITY_KINDS[c.kind] }}{% if c.group_name %} · {{ c.group_name }}{% endif %}{% if c.asset_id %} · <a href="/asset/{{ c.asset_id }}">from the pipeline</a>{% endif %}</span></p>
+    {% else %}<p class="muted">No Capabilities yet.</p>{% endfor %}
+    {% if hidden_caps %}<p class="src">{{ hidden_caps }} confidential capabilit{{ 'y' if hidden_caps == 1 else 'ies' }} not visible to your role.</p>{% endif %}
+  </div>
+</div>
+
+<div class="grid2">
+  <div class="card">
+    <h2>Open briefs <span class="muted" style="font-weight:400">· validated Needs still without a solution</span></h2>
+    <p class="src" style="margin-top:-6px">A standing invitation to research groups.</p>
+    {% for n in regs.open_briefs %}<p style="margin:0 0 6px"><a href="/workspace/need/{{ n.id }}">{{ n.title }}</a> <span class="src">· {{ n.company_name or "" }}</span></p>
+    {% else %}<p class="muted">Every validated Need has a direction.</p>{% endfor %}
+  </div>
+  <div class="card">
+    <h2>Watch list <span class="muted" style="font-weight:400">· parked IP and what would reawaken it</span></h2>
+    {% for r in regs.watch_list %}<p style="margin:0 0 6px"><a href="/asset/{{ r.asset_id }}">{{ r.asset.title if r.asset else 'asset' }}</a><br><span class="src">reopens if: {{ r.condition }}{% if r.review_date %} · review {{ r.review_date.isoformat() }}{% endif %}</span></p>
+    {% else %}<p class="muted">Nothing on the watch list.</p>{% endfor %}
+  </div>
+</div>
+{% endblock %}

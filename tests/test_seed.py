@@ -101,7 +101,8 @@ def test_seed_demo_puts_an_asset_in_every_step(session):
     seed_demo(session, as_of=date(2026, 12, 10))
     stages = {a.title.split()[0]: get_stage(session, a.id) for a in session.query(Asset)}
     assert stages == {"Printed": "screen", "Soil-moisture": "map_adopters", "Enzymatic": "validate",
-                      "Solid-state": "decide", "Low-power": "execute"}
+                      "Solid-state": "decide", "Low-power": "execute",
+                      "Self-healing": "brief", "Digital": "brief"}  # new IP: day-zero briefs
     routes = _routes(session)
     assert routes["Solid-state"].suggested_path == "codevelopment_sprint"  # gaps, producer licenses
     assert routes["Enzymatic"].suggested_path == "park"                    # denied / no response
@@ -132,7 +133,7 @@ def test_seed_demo_chain_is_idempotent_and_freezes_a_baseline(session):
     seed_demo(session, as_of=date(2026, 12, 10))
     assert counts == (session.query(NeedHypothesis).count(), session.query(NeedValidation).count(),
                       session.query(DiagnosisSnapshot).count())
-    assert counts[2] == 5  # one diagnosis baseline per demo asset
+    assert counts[2] == 5  # one diagnosis baseline per dormant demo asset (not the new IP)
 
 
 def test_reset_demo_rebuilds_cleanly(session):
@@ -140,7 +141,35 @@ def test_reset_demo_rebuilds_cleanly(session):
     from forge.seed import reset_demo
 
     seed_demo(session, as_of=date(2026, 12, 10))
-    assert reset_demo(session) == 5
+    assert reset_demo(session) == 7
+    from forge.db.models import WsCapability, WsNeed
+
     assert session.query(Asset).count() == 0 and session.query(Company).count() == 0
+    assert session.query(WsNeed).count() == 0 and session.query(WsCapability).count() == 0
     seed_demo(session, as_of=date(2026, 12, 10))
-    assert session.query(Asset).count() == 5
+    assert session.query(Asset).count() == 7
+
+
+def test_seed_demo_fills_the_workspace_renewals_and_new_ip(session):
+    from forge.config import load_governance_config
+    from forge.db.models import Asset, AssetStage, WsCapability, WsMatch, WsNeed
+    from forge.governance import Principal
+    from forge.renewal import load_renewal_config, renewals_due
+    from forge.workflow import gate_brief
+    from forge.workspace import can_see
+
+    seed_demo(session, as_of=date(2026, 12, 10))
+    seed_demo(session, as_of=date(2026, 12, 10))  # idempotent
+    states = sorted(m.state for m in session.query(WsMatch))
+    assert states == ["direction_decided", "in_dialogue", "proposed"]
+    assert session.query(WsNeed).filter_by(status="draft").count() >= 1     # AI drafts wait for a person
+    disclosure = session.query(WsCapability).filter_by(kind="disclosure").one()
+    assert disclosure.confidential and disclosure.synthetic
+    gov = load_governance_config("config/governance.yaml")
+    assert not can_see(Principal("a", "analyst"), gov, disclosure)
+    # the two new-IP briefs: the project-end one has its owner and adopters, the doctoral one lacks an owner
+    rows = {session.get(Asset, r.asset_id).asset_type.value: r for r in session.query(AssetStage).filter_by(track="new_ip")}
+    assert gate_brief(session, rows["project_result"].asset_id).ok
+    assert any("after the candidate leaves" in r for r in gate_brief(session, rows["thesis"].asset_id).reasons)
+    due = renewals_due(session, today=date(2026, 12, 10), cfg=load_renewal_config("config/renewal.yaml"))
+    assert [a.title.split()[0] for a, _ in due] == ["Enzymatic", "Low-power"]

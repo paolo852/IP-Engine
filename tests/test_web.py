@@ -476,3 +476,136 @@ def test_flow_actions_are_permission_checked(client, seeded, monkeypatch):
         "dormancy_status": "stalled", "rights_status": "clear", "know_how_holder": "H. Ferrari"},
         follow_redirects=False)
     assert r.status_code == 303
+
+
+# -- renewals, new IP, Matching Workspace ------------------------------------
+def _asset(session, prefix):
+    from forge.db.models import Asset
+
+    return session.query(Asset).filter(Asset.title.like(f"{prefix}%")).one()
+
+
+def test_board_shows_new_ip_briefs_and_renewals(client, seeded):
+    r = client.get("/").text
+    assert "New IP · day-zero briefs" in r and "Self-healing polymer" in r
+    assert "Renewals due" in r
+
+
+def test_new_ip_brief_page_and_owner_gate(client, seeded, monkeypatch):
+    monkeypatch.setenv("FORGE_ROLE", "admin")
+    thesis = _asset(seeded, "Self-healing")
+    page = client.get(f"/asset/{thesis.id}").text
+    assert "Day-zero brief" in page and "Who takes it forward" in page
+    assert "Brief done → Validate" not in page  # no owner yet
+    r = client.post(f"/asset/{thesis.id}/flow/owner", data={"owner": "P. Gallo", "next_step": "meet Aeolus"})
+    assert "Owner and next step saved" in r.text
+    r = client.post(f"/asset/{thesis.id}/flow/advance")
+    assert "Moved to 3 · Validate" in r.text
+
+
+def test_filing_decision_needs_the_file_permission(client, session, monkeypatch):
+    from forge.repository import save_asset
+    from forge.workflow import start_new_ip
+
+    from .synthetic.assets import synthetic_patent_bundle
+
+    asset = save_asset(session, synthetic_patent_bundle())
+    start_new_ip(session, asset, trigger="disclosure", actor="t2m")
+    monkeypatch.setenv("FORGE_ROLE", "analyst")
+    assert client.post(f"/asset/{asset.id}/flow/filing", data={"decision": "file"}).status_code == 403
+    monkeypatch.setenv("FORGE_ROLE", "tto")
+    r = client.post(f"/asset/{asset.id}/flow/filing", data={"decision": "file_narrow", "territories": "EP"})
+    assert "Filing decision recorded" in r.text
+
+
+def test_renewal_decision_over_http(client, seeded, monkeypatch):
+    from forge.db.models import RenewalDecision
+
+    enz = _asset(seeded, "Enzymatic")
+    page = client.get(f"/asset/{enz.id}").text
+    assert "Renewal deadline 2027-01-12" in page or "Renewal deadline" in page
+    monkeypatch.setenv("FORGE_ROLE", "analyst")
+    assert client.post(f"/asset/{enz.id}/flow/renewal",
+                       data={"due_on": "2027-01-12", "decision": "renew"}).status_code == 403
+    monkeypatch.setenv("FORGE_ROLE", "tto")
+    r = client.post(f"/asset/{enz.id}/flow/renewal", data={"due_on": "2027-01-12", "decision": "let_lapse"})
+    assert "documented rationale" in r.text
+    r = client.post(f"/asset/{enz.id}/flow/renewal",
+                    data={"due_on": "2027-01-12", "decision": "renew_narrowed", "rationale": "core claims only"})
+    assert "Renewal decision for 2027-01-12" in r.text
+    seeded.expire_all()
+    assert seeded.query(RenewalDecision).filter_by(asset_id=enz.id).one().decision == "renew_narrowed"
+
+
+def test_workspace_home_registers_and_confidentiality(client, seeded, monkeypatch):
+    monkeypatch.setenv("FORGE_ROLE", "tto")
+    page = client.get("/workspace").text
+    assert "Matching Workspace" in page and "Open briefs" in page and "Watch list" in page
+    assert "Graphene-oxide membrane" in page                 # tto may see confidential material
+    monkeypatch.setenv("FORGE_ROLE", "analyst")
+    page = client.get("/workspace").text
+    assert "Graphene-oxide membrane" not in page and "confidential capabilit" in page
+    from forge.db.models import WsCapability
+
+    cap = seeded.query(WsCapability).filter_by(kind="disclosure").one()
+    assert client.get(f"/workspace/capability/{cap.id}").status_code == 404
+
+
+def test_workspace_match_walk_over_http(client, seeded, monkeypatch):
+    from forge.db.models import WsMatch
+
+    monkeypatch.setenv("FORGE_ROLE", "analyst")
+    m = seeded.query(WsMatch).filter_by(state="proposed").one()
+    r = client.post(f"/workspace/match/{m.id}/move", data={"to": "converted", "text": "x"})
+    assert "cannot go from proposed" in r.text
+    r = client.post(f"/workspace/match/{m.id}/move", data={"to": "in_dialogue"})
+    assert "Now: In dialogue" in r.text
+    r = client.post(f"/workspace/match/{m.id}/note", data={"text": "Site visit planned"})
+    assert "Site visit planned" in r.text
+    r = client.post(f"/workspace/match/{m.id}/move", data={"to": "direction_decided"})
+    assert "say the direction decided" in r.text
+    monkeypatch.setenv("FORGE_ROLE", "viewer")
+    assert client.post(f"/workspace/match/{m.id}/note", data={"text": "x"}).status_code == 403
+
+
+def test_ai_draft_must_be_validated_before_matching_in_the_ui(client, seeded, monkeypatch):
+    from forge.db.models import WsCapability, WsNeed
+
+    monkeypatch.setenv("FORGE_ROLE", "analyst")
+    draft = seeded.query(WsNeed).filter_by(status="draft").first()
+    cap = seeded.query(WsCapability).filter_by(confidential=False).first()
+    page = client.get(f"/workspace/need/{draft.id}").text
+    assert "AI draft — not a Need yet" in page
+    r = client.post("/workspace/match", data={"need_id": str(draft.id), "capability_id": str(cap.id)})
+    assert "validate it before matching" in r.text
+    r = client.post(f"/workspace/need/{draft.id}/validate")
+    assert "Validated" in r.text
+
+
+def test_partner_can_only_submit_needs(client, seeded, monkeypatch):
+    from forge.db.models import WsNeed
+
+    monkeypatch.setenv("FORGE_ROLE", "partner")
+    assert client.get("/workspace").status_code == 403
+    r = client.post("/workspace/need", data={"title": "Cooling for edge cabinets", "problem": "too hot",
+                                             "source": "interview"})
+    assert "sent to the T2M Unit" in r.text
+    seeded.expire_all()
+    assert seeded.query(WsNeed).filter_by(title="Cooling for edge cabinets").one().source == "partner_channel"
+
+
+def test_researcher_opens_capabilities_and_disclosures_need_synthetic_in_dev(client, seeded, monkeypatch):
+    monkeypatch.setenv("FORGE_ROLE", "researcher")
+    r = client.post("/workspace/capability", data={"title": "Secret thing", "description": "d", "kind": "disclosure"})
+    assert "synthetic" in r.text
+    r = client.post("/workspace/capability", data={"title": "Coating lab", "description": "blade coatings",
+                                                   "kind": "competence"})
+    assert "Capability opened" in r.text
+    assert client.post("/workspace/match", data={"need_id": "x", "capability_id": "y"}).status_code == 403
+
+
+def test_open_asset_as_capability(client, seeded, monkeypatch):
+    monkeypatch.setenv("FORGE_ROLE", "analyst")
+    soil = _asset(seeded, "Soil-moisture")
+    r = client.post(f"/asset/{soil.id}/capability")
+    assert "Opened in the Matching Workspace" in r.text and "Soil-moisture" in r.text

@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Match — Workspace{% endblock %}
+{% block content %}
+<p class="back"><a href="/workspace">&larr; Workspace</a></p>
+<h2 class="page">Match <span class="pill {{ 'sprint' if m.state == 'converted' else ('park' if m.state == 'archived' else 'license') }}">{{ STATE_LABELS[m.state] }}</span></h2>
+{% if note %}<div class="flash good">{{ note }}</div>{% endif %}
+{% if error %}<div class="flash bad"><strong>Not yet:</strong> {{ error }}</div>{% endif %}
+
+<div class="stepper">
+  {% set order = MATCH_STATES[:5] %}
+  {% set cur = order.index(m.state) if m.state in order else -1 %}
+  {% for s in order %}
+  <div class="st {{ 'done' if loop.index0 < cur else ('current' if loop.index0 == cur else 'todo') }}"><span class="dot">{% if loop.index0 < cur %}✓{% else %}{{ loop.index }}{% endif %}</span>{{ STATE_LABELS[s] }}</div>
+  {% endfor %}
+</div>
+
+<div class="grid2">
+  <div class="card">
+    <h2>Need</h2>
+    <p style="margin:0"><a class="asset" href="/workspace/need/{{ m.need.id }}">{{ m.need.title }}</a></p>
+    <p class="quote">{{ m.need.problem }}</p>
+    <p class="src">{{ m.need.company_name or "company not named" }} · {{ NEED_SOURCES[m.need.source] }}</p>
+  </div>
+  <div class="card">
+    <h2>Capability</h2>
+    {% if cap_visible %}
+      <p style="margin:0"><a class="asset" href="/workspace/capability/{{ m.capability.id }}">{{ m.capability.title }}</a></p>
+      <p style="font-size:13.5px">{{ m.capability.description }}</p>
+      <p class="src">{{ CAPABILITY_KINDS[m.capability.kind] }}{% if m.capability.asset_id %} · <a href="/asset/{{ m.capability.asset_id }}">in the pipeline</a>{% endif %}</p>
+    {% else %}
+      <p class="muted">Confidential capability — visible to its owner and to roles allowed to see confidential material.</p>
+    {% endif %}
+  </div>
+</div>
+{% if m.shared_terms %}<p class="src" style="margin-top:-8px">Proposed by {{ m.proposed_by }} on shared terms: {{ m.shared_terms | join(", ") }}</p>{% endif %}
+{% if m.direction %}<p><strong>Direction decided:</strong> {{ m.direction }}</p>{% endif %}
+
+{% if can.workspace and moves %}
+<div class="card step" id="step">
+  <h2>Move the match</h2>
+  <div class="grid2">
+  {% for to in moves %}
+    {% if to == 'archived' %}<details><summary style="cursor:pointer;font-size:13.5px">Archive with a reason…</summary>{% endif %}
+    <form class="form" method="post" action="/workspace/match/{{ m.id }}/move" style="margin:0">
+      <input type="hidden" name="to" value="{{ to }}">
+      {% if to in NEEDS_TEXT %}<label>{{ NEEDS_TEXT[to] | capitalize }}</label><input type="text" name="text" placeholder="{{ 'e.g. co-development with the company' if to == 'direction_decided' else ('e.g. licence signed' if to == 'converted' else '') }}">{% endif %}
+      <div class="actions"><button type="submit" class="{{ 'secondary' if to == 'archived' else '' }}">→ {{ STATE_LABELS[to] }}</button></div>
+    </form>
+    {% if to == 'archived' %}</details>{% endif %}
+  {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>The record <span class="muted" style="font-weight:400">· every conversation and decision</span></h2>
+  {% if can.workspace %}
+  <form class="form" method="post" action="/workspace/match/{{ m.id }}/note" style="margin-bottom:12px">
+    <textarea name="text" placeholder="What was said, agreed or learned"></textarea>
+    <div class="actions"><button type="submit" class="secondary">Add to the record</button></div>
+  </form>
+  {% endif %}
+  <table><tbody>
+  {% for e in m.events | reverse %}
+    <tr><td class="src nw">{{ e.at.strftime('%Y-%m-%d %H:%M') }}</td>
+      <td style="width:100%">{% if e.kind == 'state' %}<strong>{{ STATE_LABELS[e.to_state] }}</strong>{% if e.text %} — {{ e.text }}{% endif %}{% else %}{{ e.text }}{% endif %}</td>
+      <td class="src">{{ e.actor }}</td></tr>
+  {% endfor %}
+  </tbody></table>
+</div>
+{% endblock %}

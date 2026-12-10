@@ -109,6 +109,10 @@ def create_app(
 
     register_flow_routes(app, session_factory=session_factory, principal_fn=_principal,
                          gov=gov, cfgs=flow_cfgs)
+    from .workspace import register_workspace_routes
+
+    register_workspace_routes(app, session_factory=session_factory, principal_fn=_principal, gov=gov,
+                              can=_can, templates=_TEMPLATES, config_dir=config_dir)
 
     @app.get("/", response_class=HTMLResponse)
     def board(request: Request, note: str | None = None) -> HTMLResponse:
@@ -121,6 +125,13 @@ def create_app(
             lanes = pipeline(session)
             scores = {r.asset_id: r for r in dashboard(session)}
             agree, decided = agreement_rate(session)
+            from datetime import date as _date
+
+            from ..renewal import load_renewal_config, renewals_due
+
+            today = _date.today()
+            due = [(a, d, (d - today).days) for a, d in
+                   renewals_due(session, today=today, cfg=load_renewal_config(f"{config_dir}/renewal.yaml"))]
         finally:
             session.close()
         overdue = sum(1 for items in lanes.values() for _, a in items if a.overdue)
@@ -129,6 +140,7 @@ def create_app(
             "board.html",
             {
                 "lanes": lanes,
+                "renewals_due": due,
                 "flow": FLOW[:5],
                 "off_flow": ("done",) + OFF_FLOW,
                 "labels": STAGE_LABELS,

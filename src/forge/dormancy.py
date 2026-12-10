@@ -281,10 +281,17 @@ def assess_asset(
     as_of: date | None = None,
     org: OrganisationConfig | None = None,
 ) -> DormancyAssessment:
-    """Dispatch to the ruleset for the asset's type. ``as_of`` defaults to today."""
+    """Dispatch to the ruleset for the asset's type. ``as_of`` defaults to today.
+    Callers that may meet other types check ``has_dormancy_ruleset`` first."""
     as_of = as_of or date.today()
     if asset.asset_type is AssetType.patent:
         return assess_patent(asset, config, as_of=as_of)
     if asset.asset_type is AssetType.project_result:
         return assess_project_result(asset, config, as_of=as_of, org=org)
     raise ValueError(f"no dormancy ruleset defined for asset_type {asset.asset_type.value!r}")
+
+
+def has_dormancy_ruleset(asset: Asset) -> bool:
+    """Dormancy rules exist for patents and project results only; a thesis or a
+    disclosure is new IP (light track), where dormancy is not the question."""
+    return asset.asset_type in (AssetType.patent, AssetType.project_result)

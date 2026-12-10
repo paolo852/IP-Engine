@@ -954,6 +954,8 @@ class ParkRecord(Base):
     )
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
+    asset: Mapped[Asset] = relationship()
+
 
 class Sprint(Base):
     """Step 5: a time-boxed programme with ONE defined output and dated gates.

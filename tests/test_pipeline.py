@@ -96,10 +96,20 @@ def test_rerun_is_idempotent(session):
     assert get_profile(session, asset.id) is not None     # no unique-constraint crash
 
 
-def test_batch_isolates_a_failing_asset(session):
-    patent = save_asset(session, synthetic_patent_bundle())
-    dataset = save_asset(session, minimal_grounded_bundle())  # dataset: no dormancy ruleset
+def test_batch_isolates_a_failing_asset(session, monkeypatch):
+    import forge.pipeline as pl
 
+    patent = save_asset(session, synthetic_patent_bundle())
+    dataset = save_asset(session, minimal_grounded_bundle())
+    real = pl.assess_asset
+
+    def flaky(asset, *a, **kw):
+        if asset.id == dataset.id:
+            raise ValueError("broken dormancy record")
+        return real(asset, *a, **kw)
+
+    monkeypatch.setattr(pl, "assess_asset", flaky)
+    monkeypatch.setattr(pl, "has_dormancy_ruleset", lambda asset: True)
     report = pipeline().run(session, [patent.id, dataset.id])
     assert len(report.results) == 2
 
@@ -107,3 +117,9 @@ def test_batch_isolates_a_failing_asset(session):
     assert by_id[patent.id].ok                       # the good asset completed
     assert not by_id[dataset.id].ok                  # the other failed...
     assert any("dormancy" in e for e in by_id[dataset.id].errors)  # ...but was isolated
+
+
+def test_new_ip_types_have_no_dormancy_rules_and_that_is_not_an_error(session):
+    dataset = save_asset(session, minimal_grounded_bundle())  # no dormancy ruleset for this type
+    [r] = pipeline().run(session, [dataset.id]).results
+    assert r.dormancy is None and not any("dormancy" in e for e in r.errors)

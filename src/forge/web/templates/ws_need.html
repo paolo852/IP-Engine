@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}{{ need.title }} — Workspace{% endblock %}
+{% block content %}
+<p class="back"><a href="/workspace">&larr; Workspace</a></p>
+<h2 class="page">{{ need.title }} {% if need.status == 'draft' %}<span class="pill park">AI draft — not a Need yet</span>{% endif %}</h2>
+<p class="muted" style="margin:0 0 12px">Need · {{ need.company_name or "company not named" }}{% if need.sector %} · {{ need.sector }}{% endif %} · {{ NEED_SOURCES[need.source] }}</p>
+{% if note %}<div class="flash good">{{ note }}</div>{% endif %}
+{% if error %}<div class="flash bad"><strong>Not yet:</strong> {{ error }}</div>{% endif %}
+<div class="card">
+  <p class="quote" style="font-size:15px">{{ need.problem }}</p>
+  <p class="src">Entered by {{ need.entered_by }} on {{ need.created_at.date().isoformat() }}
+  {% if need.validated_by %} · validated by {{ need.validated_by }}{% endif %}{% if need.source_ref %} · source {{ need.source_ref }}{% endif %}</p>
+  {% if need.status == 'draft' %}
+    <p>The Engine drafted this from a roadmap or regulation. Check it with the company before it can be matched.</p>
+    {% if can.workspace %}<form method="post" action="/workspace/need/{{ need.id }}/validate"><button type="submit">I checked it — validate as a Need</button></form>{% endif %}
+  {% endif %}
+</div>
+{% if matches %}
+<div class="card"><h2>Matches</h2>
+  {% for m in matches %}<p style="margin:0 0 6px"><a href="/workspace/match/{{ m.id }}">{% if m.capability_id in visible %}{{ m.capability.title }}{% else %}Confidential capability{% endif %}</a> <span class="pill">{{ STATE_LABELS[m.state] }}</span></p>{% endfor %}
+</div>
+{% endif %}
+{% if need.status == 'validated' %}
+<div class="card"><h2>Capabilities that could answer it <span class="muted" style="font-weight:400">· market pull</span></h2>
+  <p class="src" style="margin-top:-6px">Suggested on shared market terms (shown) — a starting point for a conversation, not a judgement.</p>
+  {% for s in suggestions %}
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0">
+      <div style="flex:1;min-width:240px"><a class="asset" href="/workspace/capability/{{ s.item.id }}">{{ s.item.title }}</a> <span class="src">· {{ CAPABILITY_KINDS[s.item.kind] }}</span><br><span class="src">shared: {{ s.shared | join(", ") }}</span></div>
+      {% if can.workspace %}<form method="post" action="/workspace/match" style="margin:0"><input type="hidden" name="need_id" value="{{ need.id }}"><input type="hidden" name="capability_id" value="{{ s.item.id }}"><button type="submit" class="secondary">Propose match</button></form>{% endif %}
+    </div>
+  {% else %}<p class="muted">No capability shares terms with this Need yet — it stays open as a brief for research groups.</p>{% endfor %}
+</div>
+{% endif %}
+{% endblock %}
