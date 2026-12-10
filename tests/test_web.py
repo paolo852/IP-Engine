@@ -422,3 +422,23 @@ def test_asset_detail_shows_need_matching_and_ready_routing(client, session):
     assert "Inventor TRL band" in detail and "6-9" in detail
     # producer confirmed + high TRL -> licensing suggestion
     assert "licensing" in detail
+
+
+# -- dormancy diagnosis ("why is it dormant?") --------------------------------
+def test_asset_detail_shows_dormancy_diagnosis(client, seeded):
+    from forge.db.models import Asset
+
+    asset = seeded.query(Asset).filter(Asset.title.like("Low-power photonic%")).one()
+    detail = client.get(f"/asset/{asset.id}").text
+    assert "Why is it dormant?" in detail
+    assert "Therapy (suggestion)" in detail or "To resolve" in detail
+    # diagnosis comes before the therapy (the routing suggestion)
+    assert detail.index("Why is it dormant?") < detail.index("Routing suggestion")
+
+
+def test_portfolio_diagnosis_page(client, seeded):
+    page = client.get("/diagnosis")
+    assert page.status_code == 200
+    assert "Why is the portfolio dormant?" in page.text
+    assert "Fragmented ownership" in page.text
+    assert "Why dormant?" in client.get("/").text  # linked from the dashboard

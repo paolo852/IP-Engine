@@ -1,0 +1,66 @@
+# Dormancy DIAGNOSIS — WHY is an asset sleeping? — CONFIG, not code (rule 3).
+#
+# Dormancy rules (dormancy.yaml) say WHETHER an asset is dormant. The diagnosis
+# says WHY: it checks each known barrier deterministically against stored signals
+# and reports it as indicated / clear / unknown — never guessed. A diagnosis is a
+# hypothesis for humans to confirm (rule 4), and the "therapy" is a suggestion:
+# the committee decides. Missing data is reported as unknown together with the
+# question that would resolve it, so the gaps are visible, not hidden.
+#
+# Source: Forge proposal kick-off (2026-12-09) — "the AI should act like a doctor:
+# diagnose the disease before prescribing the therapy" (M. Granieri).
+
+# Statutory patent term (years from filing) used to compute residual life.
+patent_term_years: 20
+# Below this many years of residual protection, a development investment is
+# unlikely to be recovered before the patent expires (Granieri's example).
+min_residual_life_years: 8
+
+# market_pull dimension (0-1) below which demand is considered weak.
+market_pull_floor: 0.3
+
+# IPC subclasses whose path to market is typically capital-intensive (fabs,
+# batteries, energy, space, advanced materials). Matched on the asset's own
+# classification codes — a sector signal, not a judgement on the asset.
+capital_intensive_ipc:
+  - H01L   # semiconductor devices
+  - H01M   # batteries / fuel cells
+  - H01S   # lasers
+  - C01B   # non-metallic elements (hydrogen, ...)
+  - C22C   # alloys
+  - B64G   # space
+  - G21B   # fusion
+  - G21C   # nuclear reactors
+  - F03D   # wind
+  - H02S   # photovoltaics
+
+# Display order = how the diagnosis lists barriers; also the order used when
+# naming the primary barrier.
+barriers:
+  residual_life:
+    label: "Residual patent life too short"
+    remedy: "Short protected runway: favour fast licensing to an incumbent, or park — venture building rarely recovers the investment before expiry."
+  low_maturity:
+    label: "Technology maturity (TRL) too low"
+    remedy: "Needs-oriented maturation: proof-of-concept / EIC Transition style funding before any market push (FORGE signposts, does not fund)."
+  weak_market_pull:
+    label: "Weak or absent market pull"
+    remedy: "Re-target the application decomposition to a market with demonstrated pull, or park until demand appears."
+  no_validated_demand:
+    label: "No company has confirmed a need"
+    remedy: "Run outreach on the need hypotheses (related firms first) before investing further."
+  regulatory_barrier:
+    label: "Regulatory hurdle in the problem space"
+    remedy: "Map the regulatory pathway and its cost early; consider a partner who already holds the certifications."
+  capital_intensity:
+    label: "Capital-intensive path to market"
+    remedy: "Prefer licensing or a corporate co-development option over a standalone venture."
+  fragmented_ownership:
+    label: "Fragmented ownership"
+    remedy: "Agree a co-owner exploitation agreement first; keep the university's equity share investor-friendly."
+  encumbrance:
+    label: "Existing licence / option / encumbrance"
+    remedy: "Verify the encumbrance's status and scope; renegotiate or wait for it to lapse."
+  team_engagement:
+    label: "Inventor / team engagement"
+    remedy: "Engage the inventor (TRL micro-check, availability); a venture needs a committed team."

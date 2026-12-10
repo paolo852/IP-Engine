@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Why dormant? — FORGE{% endblock %}
+{% block content %}
+<p class="back"><a href="/">&larr; dashboard</a></p>
+<h2 style="font-size:19px;margin:0 0 2px">🩺 Why is the portfolio dormant?</h2>
+<p class="muted" style="margin:0 0 18px">
+  Each asset is diagnosed against the same barriers, from stored signals only.
+  The tally shows which reasons dominate — where the remedies should go first.
+  Diagnoses are hypotheses for humans to confirm; <em>unknown</em> means data is missing.
+</p>
+
+{% if pf.asset_count == 0 %}
+  <div class="card empty">No assets yet.</div>
+{% else %}
+<div class="card">
+  <h2>Barriers across {{ pf.asset_count }} asset{{ '' if pf.asset_count == 1 else 's' }}</h2>
+  <table>
+    <thead><tr><th>Barrier</th><th>Indicated</th><th>Unknown</th><th>Clear</th><th>Assets where indicated</th></tr></thead>
+    <tbody>
+      {% for t in pf.tallies %}
+      <tr>
+        <td><strong>{{ t.label }}</strong></td>
+        <td class="score">{{ t.indicated }}</td>
+        <td class="muted">{{ t.unknown }}</td>
+        <td class="muted">{{ t.clear }}</td>
+        <td class="src">{{ t.assets | join(" · ") or "—" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h2>Per asset</h2>
+  <table>
+    <thead><tr><th>Asset</th><th>Leading barrier</th><th>Indicated</th><th>Unknown</th></tr></thead>
+    <tbody>
+      {% for d in pf.diagnoses %}
+      <tr>
+        <td><a href="/asset/{{ d.asset_id }}">{{ d.title or d.asset_id }}</a></td>
+        <td>{% if d.primary %}{{ d.primary.label }}{% else %}<span class="muted">none indicated</span>{% endif %}</td>
+        <td class="score">{{ d.indicated | length }}</td>
+        <td class="muted">{{ d.unknown | length }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% endblock %}

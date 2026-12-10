@@ -33,6 +33,27 @@
 </div>
 {% endif %}
 
+<!-- dormancy diagnosis: WHY is it sleeping? (diagnosis before therapy) ---->
+{% if diagnosis %}
+<div class="card" style="border-color:#fde68a;background:#fffdf5">
+  <h2>🩺 Why is it dormant?
+    <span class="muted" style="font-weight:400;font-size:12px">(diagnosis from stored signals — a hypothesis humans confirm; unknowns shown, never guessed)</span>
+  </h2>
+  <p style="font-weight:600;margin:2px 0 10px">{{ diagnosis.summary() }}</p>
+  {% for f in diagnosis.findings %}
+  <div style="margin:0 0 8px;padding:6px 8px;border-left:3px solid
+       {{ '#dc2626' if f.status.value == 'indicated' else ('#d4d4d8' if f.status.value == 'unknown' else '#16a34a') }}">
+    <span class="pill {{ 'reject' if f.status.value == 'indicated' else ('watch' if f.status.value == 'unknown' else 'sprint') }}">{{ f.status.value }}</span>
+    <strong>{{ f.label }}</strong> — <span class="muted">{{ f.detail }}</span>
+    {% if f.evidence %}<div class="src">← {{ f.evidence | join(" · ") }}</div>{% endif %}
+    {% if f.remedy %}<div style="margin-top:2px">💊 <em>Therapy (suggestion):</em> {{ f.remedy }}</div>{% endif %}
+    {% if f.question %}<div class="src" style="margin-top:2px">❓ To resolve: {{ f.question }}</div>{% endif %}
+  </div>
+  {% endfor %}
+  <p class="src">Pushing an asset to market with an unresolved barrier is pointless — treat the disease first. Thresholds and therapies are config (<code>config/diagnosis.yaml</code>).</p>
+</div>
+{% endif %}
+
 <!-- two-axis routing suggestion (need × TRL) ----------------------------->
 {% if routing %}
 <div class="card" style="border-color:#c7d2fe">

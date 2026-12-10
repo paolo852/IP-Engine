@@ -83,6 +83,13 @@ def create_app(
     from ..config import load_trl_config
 
     trl_cfg = load_trl_config(f"{config_dir}/trl.yaml")
+    from ..config import load_diagnosis_config
+
+    diagnosis_cfgs = dict(
+        cfg=load_diagnosis_config(f"{config_dir}/diagnosis.yaml"),
+        trl_cfg=trl_cfg,
+        dormancy_cfg=dormancy_cfg,
+    )
 
     app.state.session_factory = session_factory
     app.state.governance = gov
@@ -116,6 +123,23 @@ def create_app(
                 "can_ingest": _can(principal, "ingest"),
             },
         )
+
+    @app.get("/diagnosis", response_class=HTMLResponse)
+    def diagnosis_portfolio(request: Request) -> HTMLResponse:
+        """Portfolio macro-analysis: which barriers keep the IP dormant (read-only)."""
+        from ..diagnosis import portfolio_diagnosis
+
+        principal = _principal()
+        session = session_factory()
+        try:
+            pf = portfolio_diagnosis(session, **diagnosis_cfgs)
+            return _TEMPLATES.TemplateResponse(
+                request,
+                "diagnosis.html",
+                {"pf": pf, "principal": principal, "mode": gov.mode},
+            )
+        finally:
+            session.close()
 
     @app.get("/new", response_class=HTMLResponse)
     def new_asset_form(request: Request, error: str | None = None) -> HTMLResponse:
@@ -388,6 +412,9 @@ def create_app(
                 "note": note,
             }
             ctx.update(_matching_view(session, asset, principal, gov, trl_cfg))
+            from ..diagnosis import diagnose_asset
+
+            ctx["diagnosis"] = diagnose_asset(session, asset, **diagnosis_cfgs)
             return _TEMPLATES.TemplateResponse(request, "asset.html", ctx)
         finally:
             session.close()

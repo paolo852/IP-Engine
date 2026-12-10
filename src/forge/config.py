@@ -538,3 +538,64 @@ def load_trl_config(path: str | os.PathLike[str]) -> TrlConfig:
         high_bands=tuple(str(b) for b in high),
         questions=tuple(questions),
     )
+
+
+@dataclass(frozen=True)
+class DiagnosisConfig:
+    """Validated dormancy-diagnosis config (rule 3): barrier thresholds + remedies."""
+
+    patent_term_years: float
+    min_residual_life_years: float
+    market_pull_floor: float
+    capital_intensive_ipc: tuple[str, ...]
+    barriers: dict  # id -> {"label": str, "remedy": str}, in display order
+
+
+DIAGNOSIS_BARRIERS = (
+    "residual_life",
+    "low_maturity",
+    "weak_market_pull",
+    "no_validated_demand",
+    "regulatory_barrier",
+    "capital_intensity",
+    "fragmented_ownership",
+    "encumbrance",
+    "team_engagement",
+)
+
+
+def load_diagnosis_config(path: str | os.PathLike[str]) -> DiagnosisConfig:
+    """Load + validate the dormancy-diagnosis config."""
+    data = _read_yaml(path)
+    try:
+        term = float(data.get("patent_term_years", 20))
+        min_life = float(data.get("min_residual_life_years", 8))
+        floor = float(data.get("market_pull_floor", 0.3))
+    except (TypeError, ValueError) as exc:
+        raise ConfigError(f"diagnosis thresholds must be numbers: {exc}") from exc
+    if not 0.0 <= floor <= 1.0:
+        raise ConfigError("diagnosis 'market_pull_floor' must be in [0, 1]")
+
+    ipc = data.get("capital_intensive_ipc", [])
+    if not isinstance(ipc, list):
+        raise ConfigError("diagnosis 'capital_intensive_ipc' must be a list")
+
+    raw = data.get("barriers")
+    if not isinstance(raw, dict):
+        raise ConfigError("diagnosis config needs a 'barriers' mapping")
+    unknown = set(raw) - set(DIAGNOSIS_BARRIERS)
+    if unknown:
+        raise ConfigError(f"unknown diagnosis barrier(s): {sorted(unknown)}")
+    barriers: dict = {}
+    for bid, spec in raw.items():
+        if not isinstance(spec, dict) or not spec.get("label") or not spec.get("remedy"):
+            raise ConfigError(f"diagnosis barrier {bid!r} needs a 'label' and a 'remedy'")
+        barriers[bid] = {"label": str(spec["label"]), "remedy": str(spec["remedy"])}
+
+    return DiagnosisConfig(
+        patent_term_years=term,
+        min_residual_life_years=min_life,
+        market_pull_floor=floor,
+        capital_intensive_ipc=tuple(str(c).upper()[:4] for c in ipc),
+        barriers=barriers,
+    )

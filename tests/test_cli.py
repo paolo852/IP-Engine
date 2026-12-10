@@ -210,6 +210,16 @@ def test_trl_form_prints_questionnaire(capsys):
     assert "TRL band" in out and "prototype" in out
 
 
+def test_diagnose_cli_asset_and_portfolio(session, capsys):
+    asset = save_asset(session, synthetic_patent_bundle())
+    assert main(["diagnose", str(asset.id)]) == 0
+    out = capsys.readouterr().out
+    assert "Why is" in out and "Fragmented ownership" in out and "to resolve:" in out
+    assert main(["diagnose"]) == 0
+    out = capsys.readouterr().out
+    assert "1 assets diagnosed" in out and "indicated" in out
+
+
 def test_no_command_prints_help(capsys):
     assert main([]) == 2
     assert "FORGE Mining Engine CLI" in capsys.readouterr().out

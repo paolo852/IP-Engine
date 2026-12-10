@@ -47,6 +47,7 @@ COMMAND_PERMISSIONS = {
     "trl": "record_trl",
     "trl-form": "view_graph",
     "route": "run_pipeline",
+    "diagnose": "view",
     "dormancy": "view",
     "pipeline": "run_pipeline",
     "cluster": "view",
@@ -254,6 +255,51 @@ def cmd_trl(args, session: Session) -> int:
     record_trl_check(session, asset, trl_band=band, evidence=evidence, recorded_by=args.by, note=args.note)
     reading = "high (~6-9)" if cfg.is_high(band) else "low (~2-4)"
     print(f"recorded inventor TRL {band} [{reading}] for {asset.title or asset.id}")
+    return 0
+
+
+def _diagnosis_configs():
+    from .config import load_diagnosis_config, load_dormancy_config, load_trl_config
+
+    return dict(
+        cfg=load_diagnosis_config("config/diagnosis.yaml"),
+        trl_cfg=load_trl_config("config/trl.yaml"),
+        dormancy_cfg=load_dormancy_config("config/dormancy.yaml"),
+    )
+
+
+def cmd_diagnose(args, session: Session) -> int:
+    from .diagnosis import Finding, diagnose_asset, portfolio_diagnosis
+    from .repository import get_asset
+
+    cfgs = _diagnosis_configs()
+    if args.asset_id is None:
+        pf = portfolio_diagnosis(session, **cfgs)
+        if pf.asset_count == 0:
+            print("(no assets)")
+            return 0
+        print(f"Why is the portfolio dormant? — {pf.asset_count} assets diagnosed (hypotheses)")
+        print(f"{'barrier':<42} {'indicated':>9} {'unknown':>8} {'clear':>6}")
+        for t in pf.tallies:
+            print(f"{t.label:<42} {t.indicated:>9} {t.unknown:>8} {t.clear:>6}")
+        return 0
+
+    asset = get_asset(session, uuid.UUID(args.asset_id))
+    if asset is None:
+        print(f"{args.asset_id}: not found", file=sys.stderr)
+        return 1
+    d = diagnose_asset(session, asset, **cfgs)
+    print(f"Why is '{asset.title or asset.id}' dormant?")
+    print(f"  {d.summary()}")
+    marks = {Finding.indicated: "✗", Finding.unknown: "?", Finding.clear: "✓"}
+    for f in d.findings:
+        print(f"  {marks[f.status]} [{f.status.value:<9}] {f.label} — {f.detail}")
+        for e in f.evidence:
+            print(f"        ← {e}")
+        if f.remedy:
+            print(f"        therapy (suggestion): {f.remedy}")
+        if f.question:
+            print(f"        to resolve: {f.question}")
     return 0
 
 
@@ -548,6 +594,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--by", default="analyst")
     p.add_argument("--note", default=None)
     p.set_defaults(func=cmd_validate_need)
+
+    p = sub.add_parser("diagnose", help="why is an asset dormant? (omit id for the portfolio view)")
+    p.add_argument("asset_id", nargs="?", default=None)
+    p.set_defaults(func=cmd_diagnose)
 
     p = sub.add_parser("route", help="compute the two-axis routing suggestion (need x TRL)")
     p.add_argument("asset_id")
