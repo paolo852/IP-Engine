@@ -98,7 +98,9 @@ def create_need(session: Session, *, title: str, problem: str, source: str, ente
         raise WorkspaceError(f"source must be one of {list(NEED_SOURCES)}")
     if not (title or "").strip() or not (problem or "").strip():
         raise WorkspaceError("a Need needs a title and the problem in the company's words")
-    draft = source == "ai_draft"
+    # AI drafts and partner submissions wait in triage until a person accepts them;
+    # a Need collected by direct contact/interview is entered by that person.
+    draft = source in ("ai_draft", "partner_channel")
     need = WsNeed(
         title=title.strip(), problem=problem.strip(), source=source, source_ref=source_ref,
         company_id=company_id, company_name=(company_name or "").strip() or None,
@@ -113,10 +115,24 @@ def create_need(session: Session, *, title: str, problem: str, source: str, ente
 
 
 def validate_need(session: Session, need: WsNeed, *, by: str) -> WsNeed:
-    """A person turns an AI-prepared draft into a Need."""
+    """A person accepts a triaged submission (AI draft or partner) as a Need."""
     if need.status != "draft":
         raise WorkspaceError("only a draft needs validating")
     need.status = "validated"
+    need.validated_by = by
+    need.validated_at = datetime.now(timezone.utc)
+    session.commit()
+    return need
+
+
+def dismiss_need(session: Session, need: WsNeed, *, by: str, reason: str) -> WsNeed:
+    """Triage: a person declines a submission, with the reason (kept, not deleted)."""
+    if need.status != "draft":
+        raise WorkspaceError("only a submission waiting in triage can be dismissed")
+    if not (reason or "").strip():
+        raise WorkspaceError("say why it is dismissed")
+    need.status = "dismissed"
+    need.dismissed_reason = reason.strip()
     need.validated_by = by
     need.validated_at = datetime.now(timezone.utc)
     session.commit()

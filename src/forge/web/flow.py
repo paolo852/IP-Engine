@@ -185,11 +185,15 @@ def register_flow_routes(app: FastAPI, *, session_factory, principal_fn, gov, cf
     """POST /asset/{id}/flow/<action> — one route per step action."""
     from ..repository import get_asset
 
-    def _go(asset_id, *, note=None, error=None):
+    _BACK = ("/renewals", "/portfolio", "/my-work")  # pages that post here and want the user back
+
+    def _go(asset_id, *, note=None, error=None, back: str | None = None):
         q = f"?error={quote(error)}" if error else (f"?note={quote(note)}" if note else "")
+        if back in _BACK:
+            return RedirectResponse(url=f"{back}{q}", status_code=303)
         return RedirectResponse(url=f"/asset/{asset_id}{q}#step", status_code=303)
 
-    def _run(asset_id: str, permission: str | None, fn):
+    def _run(asset_id: str, permission: str | None, fn, back: str | None = None):
         principal = principal_fn()
         if permission:
             try:
@@ -209,8 +213,8 @@ def register_flow_routes(app: FastAPI, *, session_factory, principal_fn, gov, cf
                 note = fn(session, asset, principal)
             except (ValueError, AuthorizationError) as exc:  # GateError is a ValueError
                 session.rollback()
-                return _go(asset_id, error=str(exc))
-            return _go(asset_id, note=note)
+                return _go(asset_id, error=str(exc), back=back)
+            return _go(asset_id, note=note, back=back)
         finally:
             session.close()
 
@@ -397,7 +401,7 @@ def register_flow_routes(app: FastAPI, *, session_factory, principal_fn, gov, cf
     # -- renewal ----------------------------------------------------------------
     @app.post("/asset/{asset_id}/flow/renewal")
     def flow_renewal(asset_id: str, due_on: str = Form(...), decision: str = Form(...),
-                     rationale: str = Form(""), approved_by: str = Form("")):
+                     rationale: str = Form(""), approved_by: str = Form(""), back: str = Form("")):
         from ..renewal import DECISIONS, decide_renewal, load_renewal_config, renewal_brief
 
         def fn(session, asset, principal):
@@ -409,5 +413,5 @@ def register_flow_routes(app: FastAPI, *, session_factory, principal_fn, gov, cf
                                   trl_cfg=cfgs["trl"], diagnosis_cfgs=cfgs["diagnosis"])
             decide_renewal(session, asset, due_on=due, decision=decision, decided_by=principal.name,
                            brief=brief, rationale=rationale, approved_by=approved_by or None)
-            return f"Renewal decision for {due.isoformat()}: {DECISIONS[decision]}."
-        return _run(asset_id, "renew", fn)
+            return f"{asset.title}: renewal decision for {due.isoformat()} — {DECISIONS[decision]}."
+        return _run(asset_id, "renew", fn, back=back or None)

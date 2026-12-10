@@ -407,7 +407,9 @@ _DEMO_FLOW: dict = {
                 why_asset_fits="enzymatic route tolerates mixed feedstock",
                 technical_gaps="food-contact approval not available")),
             ("EcoMonomer Chemicals BV", "producer", "no_response", {}),
-        ]},
+        ],
+        # nothing has moved for five weeks: the demo's "stuck" asset (config/worklist.yaml)
+        "idle_days": 35},
     # Step 4 — fit gate passed, waiting for the committee
     "Solid-state electrolyte for long-life grid storage batteries": {
         "stage": "decide", "know_how": "C. Verdi (inventor)", "reason": "low_maturity", "trl": "2-4",
@@ -735,6 +737,23 @@ def _seed_flow(session: Session, assets: dict, companies: dict) -> None:
                              rationale="customer-confirmed need, ready technology, no incumbent licensee",
                              today=today - timedelta(days=days_ago))
             sprint_pass_gate(session, asset, by=lead, note="value proposition substantiated")
+        if plan.get("idle_days"):
+            _backdate_movement(session, asset.id, days=plan["idle_days"])
+
+
+def _backdate_movement(session: Session, asset_id, *, days: int) -> None:
+    """Shift an asset's recorded movement back in time (demo only), keeping its order."""
+    from datetime import timedelta
+
+    from .db.models import AssetStage, InventorTrlCheck, NeedValidation, ScreeningCheck, StageEvent
+
+    shift = timedelta(days=days)
+    for model, col in ((StageEvent, "at"), (ScreeningCheck, "checked_at"), (NeedValidation, "recorded_at"),
+                       (InventorTrlCheck, "recorded_at"), (AssetStage, "updated_at")):
+        for row in session.query(model).filter_by(asset_id=asset_id):
+            if getattr(row, col) is not None:
+                setattr(row, col, getattr(row, col) - shift)
+    session.commit()
 
 
 def _seed_workspace(session: Session, assets: dict, companies: dict) -> None:
@@ -750,6 +769,7 @@ def _seed_workspace(session: Session, assets: dict, companies: dict) -> None:
         draft_needs_from_roadmaps,
         move_match,
         propose_match,
+        validate_need,
     )
 
     if session.query(WsNeed).filter(WsNeed.entered_by.like("demo%")).first():
@@ -770,6 +790,14 @@ def _seed_workspace(session: Session, assets: dict, companies: dict) -> None:
                        source="partner_channel", entered_by="demo partner (Aqualis)",
                        company_id=company("Aqualis Water Utilities S.p.A."),
                        company_name="Aqualis Water Utilities S.p.A.", sector="water utilities")
+    validate_need(session, pfas, by=by)  # a partner submission is accepted in triage by a person
+    # ...and one still waiting in triage
+    create_need(session, title="Predict blade icing before it stops the turbine",
+                problem="Ice on blades in cold sites forces precautionary shutdowns; our SCADA alarms come "
+                        "too late.",
+                source="partner_channel", entered_by="demo partner (Aeolus)",
+                company_id=company("Aeolus Blade Services A/S"), company_name="Aeolus Blade Services A/S",
+                sector="wind turbine maintenance")
     erosion = create_need(session, title="Repair leading-edge erosion without stopping the turbine",
                           problem="Leading-edge erosion of wind blades forces costly rope-access repairs and "
                                   "downtime on offshore wind farms.",

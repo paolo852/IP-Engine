@@ -1,0 +1,17 @@
+# The work queue ("My work") and the portfolio's signals — CONFIG, not code.
+#
+# Deadline risk: how many days before a due date an item turns high / medium.
+risk_days:
+  high: 7
+  medium: 30
+# "Stuck for N days": days without any recorded movement after which an asset in
+# a stage is flagged. A flag, never an automatic move (people make every move).
+stale_days:
+  brief: 30
+  screen: 30
+  map_adopters: 30
+  validate: 30
+  decide: 21
+  execute: 30
+# Default snooze when a person does not pick a date.
+default_snooze_days: 7

@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}Renewals — FORGE{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <div>
+    <h2 class="page">Renewals</h2>
+    <p class="kicker">Each deadline within {{ window }} days is an explicit decision informed by the latest market evidence. The Engine suggests and says why; the university decides.</p>
+  </div>
+</div>
+{% if note %}<div class="flash good">{{ note }}</div>{% endif %}
+{% if error %}<div class="flash bad">{{ error }}</div>{% endif %}
+
+<div class="panel" style="margin-bottom:22px">
+  <div class="ph"><h2>To decide <span class="muted" style="font-weight:400">· {{ due | length }}</span></h2><span class="aside">nearest deadline first</span></div>
+  {% for r in due %}
+    {% set b = r.brief %}
+    <div class="task" style="align-items:flex-start;flex-wrap:wrap" id="r-{{ r.asset.id }}">
+      <span class="badge {{ 'overdue' if r.days < 0 else ('high' if r.days <= 30 else 'medium') }}">{{ r.due.strftime('%-d %b %Y') }} · {{ r.days }} d</span>
+      <div class="body" style="flex:1 1 320px">
+        <a href="/asset/{{ r.asset.id }}#renewal" class="t1" style="color:var(--ink);text-decoration:none">{{ r.asset.title }}</a>
+        <span class="t2">Engine suggests: <b style="display:inline;font-size:13px">{{ DECISIONS[b.suggestion] if b.suggestion else 'no suggestion — screen it first' }}</b></span>
+        <details style="margin-top:4px"><summary class="src" style="cursor:pointer">why ({{ b.reasons | length }} reasons)</summary>
+          <ul class="src" style="margin:4px 0 0 18px;padding:0">{% for x in b.reasons %}<li>{{ x }}</li>{% endfor %}</ul></details>
+      </div>
+      {% if can_renew %}
+      <form method="post" action="/asset/{{ r.asset.id }}/flow/renewal" class="inline" style="flex:1 1 360px;margin:0">
+        <input type="hidden" name="due_on" value="{{ r.due.isoformat() }}"><input type="hidden" name="back" value="/renewals">
+        <select name="decision" aria-label="Decision">{% for k, v in DECISIONS.items() %}<option value="{{ k }}" {{ 'selected' if k == b.suggestion else '' }}>{{ v }}</option>{% endfor %}</select>
+        <input type="text" name="rationale" placeholder="Rationale — required to lapse or release" aria-label="Rationale" style="flex:1 1 100%">
+        <input type="text" name="approved_by" placeholder="Approved by — release only" aria-label="Approved by" style="flex:1 1 180px">
+        <button type="submit" class="btn-sm">Record decision</button>
+      </form>
+      {% else %}<span class="src">TTO decides (needs the renew permission).</span>{% endif %}
+    </div>
+  {% else %}
+    <p class="pf" style="border-top:1px solid var(--line)">No renewal deadline in the next {{ window }} days.</p>
+  {% endfor %}
+</div>
+
+<div class="cols">
+  <section class="main-col">
+    <div class="panel">
+      <div class="ph"><h2>Recently decided</h2></div>
+      {% for asset, d in decided %}
+        <div class="task">
+          <span class="badge ok">{{ DECISIONS[d.decision].split(' (')[0] }}</span>
+          <a class="body" href="/asset/{{ asset.id }}#renewal"><span class="t1">{{ asset.title }}</span>
+            <span class="t2">deadline {{ d.due_on.isoformat() }} · by {{ d.decided_by }}{% if d.engine_suggestion and d.engine_suggestion != d.decision %} · Engine suggested {{ DECISIONS[d.engine_suggestion].split(' (')[0] }}{% endif %}{% if d.rationale %} · “{{ d.rationale }}”{% endif %}</span></a>
+        </div>
+      {% else %}<p class="pf" style="border-top:1px solid var(--line)">No renewal decision recorded yet.</p>{% endfor %}
+    </div>
+  </section>
+  <aside class="side-col">
+    <div class="panel">
+      <div class="ph"><h2>Later</h2><span class="aside">beyond {{ window }} days</span></div>
+      <div class="pb"><ul class="dates">
+        {% for r in later %}<li><span class="d">{{ r.due.strftime('%b %Y') }}</span><a href="/asset/{{ r.asset.id }}" style="color:var(--text2)">{{ r.asset.title }}</a></li>
+        {% else %}<li class="muted">Nothing else scheduled.</li>{% endfor %}
+      </ul></div>
+    </div>
+  </aside>
+</div>
+{% endblock %}

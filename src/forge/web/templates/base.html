@@ -5,24 +5,93 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}FORGE Mining Engine{% endblock %}</title>
   <style>
-    :root { --ink:#1a1f26; --muted:#6b7280; --line:#e5e7eb; --bg:#f7f8fa;
-            --sprint:#0a7c3a; --license:#0b5fff; --park:#9a6700; --watch:#6b7280;
-            --hold:#9a6700; --reject:#b42318; }
+    /* Design tokens (benchmark-derived redesign; see docs/ux-benchmark.md).
+       System fonts only: no third-party font host is contacted (GDPR posture). */
+    :root { --bg:#F6F7F9; --surface:#FFFFFF; --line:#E5E8ED; --line2:#D5DAE1; --ink:#0F172A;
+            --text2:#334155; --muted:#64748B; --accent:#2F4FCC; --accent-ink:#1E3AA8; --accent-weak:#EEF2FF;
+            --warn:#B45309; --warn-ink:#92400E; --warn-bg:#FEF3C7; --danger:#B42318; --danger-bg:#FDECEA;
+            --ok:#15803D; --ok-bg:#E8F5EC; --chip:#EEF1F5;
+            --sprint:#15803D; --license:#2F4FCC; --park:#B45309; --watch:#64748B;
+            --hold:#B45309; --reject:#B42318; }
     * { box-sizing: border-box; }
-    body { margin:0; font:15px/1.5 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;
-           color:#1a1f26; background:var(--bg); }
-    header { background:#0f172a; color:#fff; padding:14px 24px; display:flex;
-             align-items:center; gap:16px; }
-    header h1 { font-size:16px; margin:0; font-weight:600; letter-spacing:.2px; }
-    header a { color:#cbd5e1; text-decoration:none; }
-    header .spacer { flex:1; }
-    .role { font-size:12px; background:#1e293b; padding:4px 10px; border-radius:999px; }
-    main { max-width:1180px; margin:24px auto; padding:0 20px; }
-    nav.top { display:flex; gap:4px; margin-left:10px; flex-wrap:wrap; }
-    nav.top a { color:#cbd5e1; text-decoration:none; font-size:14px; padding:6px 12px; border-radius:7px; }
-    nav.top a:hover, nav.top a.on { background:#1e293b; color:#fff; }
-    h2.page { font-size:22px; margin:0 0 4px; }
-    p.lead { color:var(--muted); margin:0 0 20px; max-width:760px; }
+    body { margin:0; font:14.5px/1.5 Inter, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+           color:var(--ink); background:var(--bg); }
+    a { color:var(--accent); text-decoration:none; } a:hover { color:var(--accent-ink); }
+    p a, li a, .src a, .lead a { text-decoration:underline; text-decoration-color:rgba(47,79,204,.35); text-underline-offset:2px; }
+    .shell { display:flex; min-height:100vh; }
+    nav.side { flex:0 0 232px; background:var(--surface); border-right:1px solid var(--line); padding:20px 12px;
+               display:flex; flex-direction:column; gap:2px; }
+    nav.side .brand { font-weight:700; font-size:16px; padding:2px 12px 2px; letter-spacing:.2px; color:var(--ink); text-decoration:none; }
+    nav.side .brand-sub { font-size:11.5px; color:var(--muted); padding:0 12px 16px; }
+    nav.side a.item { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 12px;
+                      border-radius:8px; color:var(--text2); font-size:14px; text-decoration:none; }
+    nav.side a.item:hover { background:#E9EDF3; color:var(--ink); }
+    nav.side a.item.on { background:var(--accent-weak); color:var(--accent-ink); font-weight:600; }
+    nav.side .count { font-size:12px; color:var(--muted); font-weight:500; }
+    nav.side .count.hot { background:var(--accent); color:#fff; border-radius:999px; padding:0 8px; }
+    nav.side .count.warn { color:var(--warn); font-weight:600; }
+    nav.side .grp { font-size:11px; text-transform:uppercase; letter-spacing:.5px; color:var(--muted); padding:14px 12px 4px; }
+    nav.side .grow { flex:1; min-height:24px; }
+    nav.side .who { border-top:1px solid var(--line); padding:12px 12px 0; font-size:13px; color:var(--text2); }
+    nav.side .who span { color:var(--muted); display:block; font-size:12px; }
+    main { flex:1; min-width:0; padding:28px 36px 48px; max-width:1320px; }
+    h2.page { font-size:26px; margin:0 0 4px; font-weight:700; letter-spacing:-.2px; }
+    p.lead { color:var(--muted); margin:0 0 20px; max-width:780px; }
+    .pagehead { display:flex; justify-content:space-between; align-items:flex-end; gap:16px; flex-wrap:wrap; margin-bottom:20px; }
+    .pagehead .kicker { margin:0; font-size:13px; color:var(--muted); }
+    .pagehead h2.page { margin-top:2px; }
+    .seg { display:inline-flex; gap:4px; background:#E9EDF3; padding:4px; border-radius:10px; font-size:13px; flex-wrap:wrap; }
+    .seg a { border-radius:7px; padding:7px 13px; color:var(--text2); text-decoration:none; }
+    .seg a.on { background:#fff; color:var(--ink); font-weight:600; box-shadow:0 1px 2px rgba(15,23,42,.08); }
+    .kpis { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; margin-bottom:22px; }
+    .kpi { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:16px 18px; text-decoration:none; color:inherit; display:block; }
+    .kpi .n { font-size:28px; font-weight:700; line-height:1.15; }
+    .kpi .t { font-size:13px; color:#475569; }
+    .kpi .n.warn { color:var(--warn); } .kpi .n.danger { color:var(--danger); }
+    .cols { display:flex; flex-wrap:wrap; gap:24px; align-items:flex-start; }
+    .cols > .main-col { flex:999 1 520px; min-width:0; display:flex; flex-direction:column; gap:20px; }
+    .cols > .side-col { flex:1 1 300px; min-width:0; display:flex; flex-direction:column; gap:20px; }
+    .panel { background:var(--surface); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+    .panel > .ph { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; padding:14px 18px; }
+    .panel > .ph h2 { margin:0; font-size:15px; font-weight:600; }
+    .panel > .ph .aside { font-size:12px; color:var(--muted); }
+    .panel > .pb { padding:0 18px 16px; }
+    .panel > .pf { margin:0; padding:11px 18px; border-top:1px solid var(--line); font-size:12.5px; color:var(--muted); }
+    .task { display:flex; align-items:center; gap:14px; padding:13px 18px; border-top:1px solid var(--line); color:var(--ink); }
+    .task:hover { background:#F8FAFC; }
+    .task .body { flex:1 1 auto; min-width:0; color:var(--ink); text-decoration:none; }
+    .task .body b, .task .body .t1 { display:block; font-weight:600; font-size:14px; }
+    .task .body .t2 { display:block; font-size:13px; color:#475569; }
+    .task .who { flex:0 0 auto; font-size:12.5px; color:#475569; white-space:nowrap; }
+    .task form { margin:0; display:flex; gap:6px; align-items:center; }
+    .badge { flex:0 0 auto; min-width:92px; font-size:12px; font-weight:600; border-radius:6px; padding:3px 8px; text-align:center;
+             background:var(--chip); color:#475569; white-space:nowrap; display:inline-block; }
+    .badge.overdue, .badge.stuck { background:var(--danger-bg); color:var(--danger); }
+    .badge.high, .badge.today { background:var(--warn-bg); color:var(--warn-ink); }
+    .badge.medium { background:#FEF9E7; color:var(--warn-ink); }
+    .badge.ok, .badge.scheduled { background:var(--ok-bg); color:var(--ok); }
+    .badge.low { background:var(--chip); color:#475569; }
+    .flag { font-size:12px; font-weight:600; border-radius:6px; padding:2px 7px; white-space:nowrap; display:inline-block; }
+    .flag.stuck { background:var(--danger-bg); color:var(--danger); }
+    .flag.todo { background:var(--chip); color:#475569; font-weight:500; }
+    ul.dates { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:11px; font-size:13px; }
+    ul.dates li { display:flex; gap:12px; } ul.dates .d { flex:0 0 64px; font-weight:600; }
+    ul.dates li a { color:var(--text2); text-decoration:none; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+    ul.dates li a:hover { color:var(--ink); }
+    ul.dates .d.warn { color:var(--warn); } ul.dates .d.danger { color:var(--danger); }
+    .stat-list { display:flex; flex-direction:column; gap:8px; font-size:13px; }
+    .stat-list a { display:flex; justify-content:space-between; color:var(--text2); text-decoration:none; }
+    .stat-list a:hover { color:var(--ink); }
+    a.btn-sm, button.btn-sm { font-size:13px; padding:6px 11px; border-radius:8px; }
+    button.ghost, a.ghost { background:#fff; color:var(--text2); border:1px solid var(--line2); }
+    button.ghost:hover { border-color:#94A3B8; }
+    details.inl { position:relative; } details.inl > summary { list-style:none; cursor:pointer; }
+    details.inl > summary::-webkit-details-marker { display:none; }
+    details.inl[open] > .pop { position:absolute; right:0; top:110%; z-index:5; background:#fff; border:1px solid var(--line);
+             border-radius:10px; padding:12px; box-shadow:0 6px 24px rgba(15,23,42,.12); width:260px; }
+    .pop label { display:block; font-size:12.5px; font-weight:600; margin-bottom:4px; color:var(--text2); }
+    .pop .row { display:flex; gap:6px; margin-top:8px; }
+    .pop input[type=date] { flex:1; min-width:0; }
     /* pipeline board */
     .funnel { display:grid; grid-template-columns:repeat(5,1fr); gap:10px; margin:0 0 22px; }
     .funnel .tile { background:#fff; border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
@@ -84,19 +153,30 @@
     .flash.good { background:#ecfdf5; border:1px solid #a7f3d0; color:#065f46; }
     .flash.bad { background:#fef2f2; border:1px solid #fecaca; color:#991b1b; }
     @media (max-width: 900px) {
+      .shell { flex-direction:column; }
+      nav.side { position:static; height:auto; flex:none; flex-direction:row; flex-wrap:wrap; padding:10px 12px;
+                 border-right:none; border-bottom:1px solid var(--line); }
+      nav.side .brand-sub, nav.side .grp, nav.side .grow, nav.side .who { display:none; }
+      nav.side .brand { padding:8px 12px; }
+      nav.side a.item { padding:6px 10px; font-size:13px; }
+      main { padding:20px 16px 40px; }
+      .kpis { grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+      .kpi { padding:10px 12px; } .kpi .n { font-size:22px; } .kpi .t { font-size:12px; line-height:1.3; }
+      .task { flex-wrap:wrap; }
+      .task .body { flex-basis:100%; order:-1; }
       .funnel, .lanes, .lanes.four { grid-template-columns:1fr; }
       .grid2 { grid-template-columns:1fr; }
       .stepper { flex-direction:column; } .stepper .st { border-right:none; border-bottom:1px solid var(--line); }
       .matrix { grid-template-columns:1fr; }
     }
     table { width:100%; border-collapse:collapse; background:#fff; border:1px solid var(--line);
-            border-radius:10px; overflow:hidden; }
+            border-radius:12px; overflow:hidden; }
     th,td { text-align:left; padding:11px 14px; border-bottom:1px solid var(--line); }
     th { background:#f1f3f5; font-size:12px; text-transform:uppercase; letter-spacing:.4px;
          color:var(--muted); }
     tr:last-child td { border-bottom:none; }
     tr:hover td { background:#fafbfc; }
-    a.asset { color:#0b5fff; text-decoration:none; font-weight:500; }
+    a.asset { color:var(--accent); text-decoration:none; font-weight:500; }
     .score { font-variant-numeric:tabular-nums; font-weight:600; }
     .nw { white-space:nowrap; }
     .pill { display:inline-block; white-space:nowrap; font-size:12px; padding:2px 9px; border-radius:999px;
@@ -104,7 +184,7 @@
     .pill.sprint{background:#e6f4ec;color:var(--sprint)} .pill.license{background:#e7efff;color:var(--license)}
     .pill.park{background:#fbf1dd;color:var(--park)} .pill.watch{background:#eef1f4;color:var(--watch)}
     .pill.hold{background:#fbf1dd;color:var(--hold)} .pill.reject{background:#fdecea;color:var(--reject)}
-    .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:18px 20px;
+    .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:18px 20px;
             margin-bottom:18px; }
     .card h2 { margin:0 0 12px; font-size:15px; }
     .muted { color:var(--muted); }
@@ -120,7 +200,7 @@
     form.inline { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:8px; }
     select,input,button { font:inherit; padding:7px 10px; border:1px solid var(--line);
                           border-radius:7px; background:#fff; }
-    button { background:#0f172a; color:#fff; border-color:#0f172a; cursor:pointer; }
+    button { background:var(--ink); color:#fff; border-color:var(--ink); cursor:pointer; }
     button.secondary { background:#fff; color:#0f172a; }
     a.btn { display:inline-block; padding:7px 12px; border-radius:7px; background:#0f172a; color:#fff;
             text-decoration:none; border:1px solid #0f172a; }
@@ -144,20 +224,24 @@
 </head>
 <body>
   <div id="busybar"></div>
-  <header>
-    <h1><a href="/">FORGE Mining Engine</a></h1>
-    <nav class="top">
-      <a href="/" class="{{ 'on' if nav == 'board' else '' }}">Pipeline</a>
-      <a href="/assets" class="{{ 'on' if nav == 'assets' else '' }}">All assets</a>
-      <a href="/workspace" class="{{ 'on' if nav == 'workspace' else '' }}">Workspace</a>
-      <a href="/diagnosis" class="{{ 'on' if nav == 'diagnosis' else '' }}">Why dormant?</a>
-      <a href="/new">+ Add asset</a>
-    </nav>
-    <span class="spacer"></span>
-    <span class="role">mode: {{ mode }}</span>
-    <span class="role">acting: {{ principal.name }} ({{ principal.role }})</span>
-  </header>
+  {% set nc = nav_counts() if nav_counts is defined else {} %}
+  <div class="shell">
+  <nav class="side" aria-label="Main navigation">
+    <a class="brand" href="/">FORGE</a>
+    <div class="brand-sub">Mining Engine · {{ mode }}</div>
+    <a class="item {{ 'on' if nav == 'mywork' else '' }}" href="/my-work">My work {% if nc.get('mine') %}<span class="count hot">{{ nc['mine'] }}</span>{% endif %}</a>
+    <a class="item {{ 'on' if nav == 'portfolio' else '' }}" href="/portfolio">Portfolio {% if nc.get('assets') is not none %}<span class="count">{{ nc.get('assets') }}</span>{% endif %}</a>
+    <a class="item {{ 'on' if nav == 'board' else '' }}" href="/board">Pipeline board</a>
+    <a class="item {{ 'on' if nav == 'renewals' else '' }}" href="/renewals">Renewals {% if nc.get('renewals') %}<span class="count warn">{{ nc['renewals'] }}</span>{% endif %}</a>
+    <a class="item {{ 'on' if nav == 'workspace' else '' }}" href="/workspace">Matching Workspace {% if nc.get('triage') %}<span class="count">{{ nc['triage'] }}</span>{% endif %}</a>
+    <a class="item {{ 'on' if nav == 'diagnosis' else '' }}" href="/diagnosis">Why dormant?</a>
+    <div class="grp">Add</div>
+    <a class="item {{ 'on' if nav == 'new' else '' }}" href="/new">+ Add asset</a>
+    <div class="grow"></div>
+    <div class="who">{{ principal.name }}<span>{{ role_label(principal.role) if role_label is defined else principal.role }}</span></div>
+  </nav>
   <main>{% block content %}{% endblock %}</main>
+  </div>
   <script>
     // Immediate feedback on submit: a top progress bar + a spinning, disabled
     // button (the ingest/profile/score work is synchronous and takes a few seconds).

@@ -1081,6 +1081,8 @@ class WsNeed(Base):
     entered_by: Mapped[str] = mapped_column(String(128), nullable=False)
     validated_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
     validated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # triage: a submission a person decided not to take on, and why
+    dismissed_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
 
     company: Mapped[Company | None] = relationship()
@@ -1157,3 +1159,19 @@ class WsMatchEvent(Base):
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
 
     match: Mapped[WsMatch] = relationship(back_populates="events")
+
+
+class Snooze(Base):
+    """A person put a work item aside until a date. It comes back on that date,
+    or earlier when the item changes (new evidence / a new next action), detected
+    through ``fingerprint``. Snoozing never changes the item itself."""
+
+    __tablename__ = "snooze"
+    __table_args__ = (Index("ix_snooze_key_person", "item_key", "person"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    item_key: Mapped[str] = mapped_column(String(160), nullable=False)
+    person: Mapped[str] = mapped_column(String(128), nullable=False)
+    until: Mapped[date] = mapped_column(Date, nullable=False)
+    fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)

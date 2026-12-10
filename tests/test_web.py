@@ -370,7 +370,7 @@ def test_dashboard_marks_low_evidence_as_review(client, session):
     ranked = client.get("/assets").text
     # The confident routing is replaced by a "review" marker for the committee.
     assert ">review<" in ranked
-    assert "· review" in client.get("/").text  # and flagged on the board card
+    assert "· review" in client.get("/board").text  # and flagged on the board card
 
 
 
@@ -383,7 +383,7 @@ def _demo(seeded, prefix):
 
 
 def test_board_shows_each_step_with_the_next_action(client, seeded):
-    home = client.get("/").text
+    home = client.get("/board").text
     for lane in ("1 · Screen", "2 · Map adopters", "3 · Validate", "4 · Decide", "5 · Execute"):
         assert lane in home
     assert "Confirm status, rights and know-how holder" in home   # hydrogen sensor, Step 1
@@ -486,7 +486,7 @@ def _asset(session, prefix):
 
 
 def test_board_shows_new_ip_briefs_and_renewals(client, seeded):
-    r = client.get("/").text
+    r = client.get("/board").text
     assert "New IP · day-zero briefs" in r and "Self-healing polymer" in r
     assert "Renewals due" in r
 
@@ -532,7 +532,7 @@ def test_renewal_decision_over_http(client, seeded, monkeypatch):
     assert "documented rationale" in r.text
     r = client.post(f"/asset/{enz.id}/flow/renewal",
                     data={"due_on": "2027-01-12", "decision": "renew_narrowed", "rationale": "core claims only"})
-    assert "Renewal decision for 2027-01-12" in r.text
+    assert "renewal decision for 2027-01-12" in r.text
     seeded.expire_all()
     assert seeded.query(RenewalDecision).filter_by(asset_id=enz.id).one().decision == "renew_narrowed"
 
@@ -609,3 +609,107 @@ def test_open_asset_as_capability(client, seeded, monkeypatch):
     soil = _asset(seeded, "Soil-moisture")
     r = client.post(f"/asset/{soil.id}/capability")
     assert "Opened in the Matching Workspace" in r.text and "Soil-moisture" in r.text
+
+
+# -- My work, portfolio, renewals (benchmark-derived redesign) -----------------
+def test_my_work_splits_queue_by_role(client, seeded, monkeypatch):
+    monkeypatch.setenv("FORGE_ROLE", "tto")
+    r = client.get("/").text  # default start screen
+    assert "Needs your action" in r and "For your information" in r
+    assert "Confirm status, rights and know-how holder" in r       # a TTO step
+    committee = client.get("/my-work?as=committee").text
+    head, _, fyi = committee.partition("For your information")
+    assert "Choose the path on the routing matrix" in head
+    assert "Confirm status, rights and know-how holder" in fyi      # someone else's, for information
+    assert client.get("/my-work?as=nonsense").status_code == 200    # falls back to the role's view
+
+
+def test_snooze_and_bring_back_over_http(client, seeded, monkeypatch):
+    from forge.db.models import Snooze
+
+    monkeypatch.setenv("FORGE_ROLE", "tto")
+    monkeypatch.setenv("FORGE_USER", "ana")
+    key = seeded.query(Snooze).count()
+    assert key == 0
+    page = client.get("/my-work?as=tto").text
+    import re
+
+    k = re.search(r'name="key" value="([^"]+)"', page).group(1)
+    r = client.post("/my-work/snooze", data={"key": k, "until": "", "view": "tto"})
+    assert "Snoozed until" in r.text and "Snoozed: 1" in r.text
+    assert seeded.query(Snooze).filter_by(person="ana").count() == 1
+    bad = client.post("/my-work/snooze", data={"key": k, "until": "2000-01-01", "view": "tto"})
+    assert "after today" in bad.text
+    gone = client.post("/my-work/snooze", data={"key": "asset:nope", "view": "tto"})
+    assert "no longer open" in gone.text
+    back = client.post("/my-work/unsnooze", data={"key": k, "view": "tto"})
+    assert "Back in your queue" in back.text and "Snoozed:" not in back.text
+
+
+def test_start_screen_choice_is_a_cookie(client, seeded):
+    r = client.post("/start-screen", data={"choice": "portfolio"}, follow_redirects=False)
+    assert r.status_code == 303 and "forge_start=portfolio" in r.headers["set-cookie"]
+    client.cookies.set("forge_start", "portfolio")
+    assert client.get("/", follow_redirects=False).headers["location"] == "/portfolio"
+    client.cookies.set("forge_start", "board")
+    assert client.get("/", follow_redirects=False).headers["location"] == "/board"
+    assert client.post("/start-screen", data={"choice": "x"}).status_code == 400
+
+
+def test_portfolio_views_filters_and_old_url(client, seeded):
+    r = client.get("/assets")  # the old URL still lands on the portfolio
+    assert r.url.path == "/portfolio" and "Saved views" in r.text
+    allp = client.get("/portfolio").text
+    assert "Low-power photonic interconnect" in allp and "Self-healing polymer" in allp
+    newip = client.get("/portfolio?view=new_ip").text
+    assert "Self-healing polymer" in newip and "Low-power photonic interconnect" not in newip
+    committee = client.get("/portfolio?view=committee").text
+    assert "Printed hydrogen leak sensor" not in committee
+    q = client.get("/portfolio?q=photonic").text
+    assert "Low-power photonic interconnect" in q and "Enzymatic" not in q
+    s = client.get("/portfolio?stage=screen").text
+    assert "Printed hydrogen leak sensor" in s
+
+
+def test_portfolio_bulk_assign_wave_and_export(client, seeded, monkeypatch):
+    from forge.db.models import Asset, AssetStage
+
+    ids = [str(a.id) for a in seeded.query(Asset).order_by(Asset.title).limit(2)]
+    stages_before = {r.asset_id: r.stage for r in seeded.query(AssetStage)}
+    monkeypatch.setenv("FORGE_ROLE", "viewer")
+    assert client.post("/portfolio/bulk", data={"action": "assign", "owner": "x", "ids": ids}).status_code == 403
+    exp = client.post("/portfolio/bulk", data={"action": "export", "ids": ids})
+    assert exp.status_code == 200 and exp.headers["content-type"].startswith("text/csv")
+    assert exp.text.count("\n") == 3  # header + two rows
+    monkeypatch.setenv("FORGE_ROLE", "analyst")
+    r = client.post("/portfolio/bulk", data={"action": "assign", "owner": "L. Conti", "ids": ids})
+    assert "Owner L. Conti assigned to 2 asset(s)" in r.text
+    r = client.post("/portfolio/bulk", data={"action": "wave", "wave": "2027-Q1 energy", "ids": ids})
+    assert "added to wave" in r.text
+    seeded.expire_all()
+    rows = {str(r.asset_id): r for r in seeded.query(AssetStage)}
+    assert all(rows[i].owner == "L. Conti" and rows[i].wave == "2027-Q1 energy" for i in ids)
+    # bulk actions never move a stage
+    assert {r.asset_id: r.stage for r in seeded.query(AssetStage) if r.asset_id in stages_before} == stages_before
+    none = client.post("/portfolio/bulk", data={"action": "assign", "owner": "x"})
+    assert "select at least one asset" in none.text
+
+
+def test_renewals_page_decides_and_returns(client, seeded, monkeypatch):
+    from datetime import date as _date
+
+    from forge.db.models import Asset
+
+    monkeypatch.setenv("FORGE_ROLE", "tto")
+    page = client.get("/renewals").text
+    assert "To decide" in page and "Engine suggests" in page
+    if "Record decision" not in page:  # nothing due on the machine's date: nothing to post
+        return
+    import re
+
+    aid, due = re.search(r'action="/asset/([^/]+)/flow/renewal".*?name="due_on" value="([^"]+)"', page, re.S).groups()
+    r = client.post(f"/asset/{aid}/flow/renewal", data={"due_on": due, "decision": "renew", "back": "/renewals"})
+    assert r.url.path == "/renewals" and "renewal decision for" in r.text and "Recently decided" in r.text
+    title = seeded.get(Asset, __import__("uuid").UUID(aid)).title
+    assert title in r.text.split("Recently decided")[1]
+    assert _date.fromisoformat(due)

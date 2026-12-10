@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% block title %}My work — FORGE{% endblock %}
+{% macro row(item, snoozable=true) %}
+  {% set b = badge(item, today) %}
+  <div class="task">
+    <span class="badge {{ b[0] }}">{{ b[1] }}</span>
+    <a class="body" href="{{ item.href }}">
+      <span class="t1">{{ item.title }}</span>
+      <span class="t2">{{ item.subject }} · {{ item.detail }}
+        {%- if suggestions.get(item.key) %} · the Engine suggests <b style="display:inline;font-size:13px">{{ suggestions[item.key] }}</b>{% endif %}
+        {%- if item.due and item.stuck %} · <span class="flag stuck">stuck {{ item.stuck }} d</span>{% endif %}
+        {%- if item.blocked_by %} · <span title="{{ item.blocked_by | join('; ') }}">blocked: {{ item.blocked_by[0] }}{% if item.blocked_by|length > 1 %} (+{{ item.blocked_by|length - 1 }}){% endif %}</span>{% endif %}
+      </span>
+    </a>
+    {% if snoozable %}
+    <details class="inl">
+      <summary class="ghost btn-sm" style="border:1px solid var(--line2);border-radius:8px;padding:6px 11px;font-size:13px;color:var(--text2);background:#fff">Snooze</summary>
+      <div class="pop">
+        <form method="post" action="/my-work/snooze">
+          <input type="hidden" name="key" value="{{ item.key }}"><input type="hidden" name="view" value="{{ view }}">
+          <label for="u-{{ item.key }}">Bring it back on</label>
+          <div class="row"><input id="u-{{ item.key }}" type="date" name="until" value="{{ default_snooze }}" min="{{ min_snooze }}">
+          <button type="submit" class="btn-sm">Snooze</button></div>
+          <p class="src" style="margin:8px 0 0">It also comes back as soon as the item changes (new next action or new date).</p>
+        </form>
+      </div>
+    </details>
+    {% endif %}
+    <a class="btn btn-sm" href="{{ item.href }}">{{ 'Decide' if item.kind == 'renewal' else ('Triage' if item.kind == 'triage' else 'Open') }}</a>
+  </div>
+{% endmacro %}
+{% block content %}
+<div class="pagehead">
+  <div>
+    <p class="kicker">{{ today.strftime('%A %-d %B %Y') }} ·
+      <details class="inl" style="display:inline-block">
+        <summary style="color:var(--accent);display:inline">choose your start screen</summary>
+        <div class="pop" style="left:0;right:auto">
+          <form method="post" action="/start-screen">
+            <label for="start">Open FORGE on</label>
+            <div class="row"><select id="start" name="choice">{% for k, v in START_SCREENS.items() %}<option value="{{ k }}" {{ 'selected' if k == start else '' }}>{{ v }}</option>{% endfor %}</select>
+            <button type="submit" class="btn-sm">Save</button></div>
+            <p class="src" style="margin:8px 0 0">Saved in this browser only.</p>
+          </form>
+        </div>
+      </details>
+    </p>
+    <h2 class="page">My work</h2>
+  </div>
+  <nav class="seg" aria-label="View the queue of">
+    {% for k, v in VIEW_AS.items() %}<a href="/my-work?as={{ k }}" class="{{ 'on' if k == view else '' }}">{{ v }}</a>{% endfor %}
+  </nav>
+</div>
+
+{% if note %}<div class="flash good">{{ note }}</div>{% endif %}
+{% if error %}<div class="flash bad">{{ error }}</div>{% endif %}
+
+{% if n_assets == 0 %}
+  <div class="card empty">No assets yet. <a href="/new">Add an asset</a>, or load the synthetic demo with <code>forge seed</code>.</div>
+{% else %}
+<div class="kpis">
+  <a class="kpi" href="#mine"><div class="n">{{ work.mine | length }}</div><div class="t">{{ 'actions waiting for you' if view != 'all' else 'open actions, every role' }}</div></a>
+  <a class="kpi" href="/renewals"><div class="n {{ 'warn' if renewals else '' }}">{{ renewals }}</div><div class="t">renewals to decide within {{ window }} days</div></a>
+  <a class="kpi" href="/portfolio?view=attention"><div class="n {{ 'danger' if stuck else '' }}">{{ stuck }}</div><div class="t">asset{{ '' if stuck == 1 else 's' }} stuck — no movement past the step's limit</div></a>
+</div>
+
+<div class="cols">
+  <section class="main-col">
+    <div class="panel" id="mine">
+      <div class="ph"><h2>Needs your action{% if view != 'all' %} <span class="muted" style="font-weight:400">· {{ VIEW_AS[view] }}</span>{% endif %}</h2>
+        <span class="aside">sorted by deadline risk, then stuck</span></div>
+      {% for item in work.mine %}{{ row(item) }}{% else %}
+        <p class="pf" style="border-top:1px solid var(--line)">Nothing waiting for you. 🎉</p>
+      {% endfor %}
+      {% if work.snoozed %}
+      <details class="pf">
+        <summary style="cursor:pointer">Snoozed: {{ work.snoozed | length }} · they come back on the chosen date or when something changes</summary>
+        {% for item, until in work.snoozed %}
+          <div style="display:flex;gap:10px;align-items:center;padding:8px 0">
+            <span class="badge low">until {{ until.strftime('%-d %b') }}</span>
+            <a href="{{ item.href }}" style="flex:1;color:var(--ink)">{{ item.title }} · <span class="muted">{{ item.subject }}</span></a>
+            <form method="post" action="/my-work/unsnooze" style="margin:0"><input type="hidden" name="key" value="{{ item.key }}"><input type="hidden" name="view" value="{{ view }}">
+              <button type="submit" class="ghost btn-sm">Bring back</button></form>
+          </div>
+        {% endfor %}
+      </details>
+      {% endif %}
+    </div>
+
+    {% if view != 'all' %}
+    <div class="panel">
+      <div class="ph"><h2>For your information <span class="muted" style="font-weight:400">· others act</span></h2></div>
+      {% for item in work.others %}
+      <a class="task" href="{{ item.href }}" style="text-decoration:none">
+        <span class="body"><span class="t1">{{ item.title }}</span><span class="t2">{{ item.subject }} · {{ item.detail }}{% if item.stuck %} · <span class="flag stuck">stuck {{ item.stuck }} d</span>{% endif %}</span></span>
+        <span class="who">{{ item.actor_label }}{% if item.due %} · {{ item.due.strftime('%-d %b') }}{% endif %}</span>
+      </a>
+      {% else %}<p class="pf">Nothing pending on the other roles.</p>{% endfor %}
+    </div>
+    {% endif %}
+  </section>
+
+  <aside class="side-col">
+    <div class="panel">
+      <div class="ph"><h2>Upcoming deadlines</h2></div>
+      <div class="pb">
+        <ul class="dates">
+        {% for item in upcoming %}
+          {% set days = (item.due - today).days %}
+          <li><span class="d {{ 'danger' if days <= 7 else ('warn' if days <= 30 else '') }}">{{ item.due.strftime('%-d %b') }}</span>
+              <a href="{{ item.href }}" style="color:var(--text2)">{{ 'Renewal' if item.kind == 'renewal' else item.detail }} · {{ item.subject }}</a></li>
+        {% else %}<li class="muted">No dated deadline.</li>{% endfor %}
+        </ul>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="ph"><h2>Portfolio at a glance</h2></div>
+      <div class="pb">
+        <div class="stat-list">
+          {% for s, label, n in counts %}<a href="/portfolio?stage={{ s }}"><span>{{ 'New IP (brief)' if s == 'brief' else label }}</span><b>{{ n }}</b></a>{% endfor %}
+          <a href="/portfolio?view=parked"><span>Parked &amp; watch</span><b>{{ off }}</b></a>
+        </div>
+        <p class="src" style="margin:14px 0 0">{% if decided %}Committee agreed with the Engine on {{ agree }} of {{ decided }} decision{{ '' if decided == 1 else 's' }} (target 80%; not evidence of commercial success).{% else %}No committee decision yet.{% endif %}</p>
+      </div>
+    </div>
+  </aside>
+</div>
+{% endif %}
+{% endblock %}

@@ -114,7 +114,12 @@ def create_app(
     register_workspace_routes(app, session_factory=session_factory, principal_fn=_principal, gov=gov,
                               can=_can, templates=_TEMPLATES, config_dir=config_dir)
 
-    @app.get("/", response_class=HTMLResponse)
+    from .home import register_home_routes
+
+    register_home_routes(app, session_factory=session_factory, principal_fn=_principal, gov=gov, can=_can,
+                         templates=_TEMPLATES, cfgs=flow_cfgs, min_coverage=min_coverage)
+
+    @app.get("/board", response_class=HTMLResponse)
     def board(request: Request, note: str | None = None) -> HTMLResponse:
         """The pipeline board: every asset in its step, with the one thing to do next."""
         from ..workflow import FLOW, OFF_FLOW, STAGE_LABELS, STAGE_OWNERS, agreement_rate, pipeline
@@ -156,32 +161,6 @@ def create_app(
                 "can_ingest": _can(principal, "ingest"),
                 "note": note,
                 "nav": "board",
-            },
-        )
-
-    @app.get("/assets", response_class=HTMLResponse)
-    def index(request: Request) -> HTMLResponse:
-        principal = _principal()
-        session = session_factory()
-        try:
-            rows = dashboard(session)
-            from ..routing import compute_routing
-
-            # The route shown is the two-axis suggestion (read-only, in memory).
-            routes = {r.asset_id: compute_routing(session, r.asset_id, trl_cfg=trl_cfg) for r in rows}
-        finally:
-            session.close()
-        return _TEMPLATES.TemplateResponse(
-            request,
-            "index.html",
-            {
-                "rows": rows,
-                "routes": routes,
-                "nav": "assets",
-                "principal": principal,
-                "mode": gov.mode,
-                "min_coverage": min_coverage,
-                "can_ingest": _can(principal, "ingest"),
             },
         )
 
@@ -486,7 +465,7 @@ def create_app(
             }
             ctx["error"] = error
             ctx["mode"] = gov.mode
-            ctx["nav"] = "board"
+            ctx["nav"] = "portfolio"
             ctx.update(asset_flow_context(session, asset, principal, _can, flow_cfgs))
             return _TEMPLATES.TemplateResponse(request, "asset.html", ctx)
         finally:

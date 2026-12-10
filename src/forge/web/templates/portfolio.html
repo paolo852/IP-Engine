@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block title %}Portfolio — FORGE{% endblock %}
+{% block content %}
+{% set here = '/portfolio?view=' ~ view ~ ('&stage=' ~ stage if stage else '') ~ ('&q=' ~ (q|urlencode) if q else '') %}
+<div class="pagehead">
+  <div>
+    <h2 class="page">Portfolio</h2>
+    <p class="kicker">{{ total }} assets · the score ranks, it does not route — the committee chooses the path after the fit gate.</p>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+    <nav class="seg" aria-label="Layout"><a class="on" href="{{ here }}">Table</a><a href="/board">Board</a></nav>
+    {% if can_ingest %}
+      <a class="btn btn-sm ghost" href="/ingest-epo">EPO by number</a>
+      <a class="btn btn-sm ghost" href="/upload">Upload file</a>
+      <a class="btn btn-sm" href="/new">+ Add asset</a>
+    {% endif %}
+  </div>
+</div>
+
+{% if note %}<div class="flash good">{{ note }}</div>{% endif %}
+{% if error %}<div class="flash bad">{{ error }}</div>{% endif %}
+
+<nav class="seg" aria-label="Saved views" style="margin-bottom:12px">
+  {% for k, v in VIEWS.items() %}<a href="/portfolio?view={{ k }}" class="{{ 'on' if k == view else '' }}">{{ v }} <span class="muted">{{ view_counts[k] }}</span></a>{% endfor %}
+</nav>
+
+<form method="get" action="/portfolio" class="inline" style="margin:0 0 14px">
+  <input type="hidden" name="view" value="{{ view }}">
+  <input type="search" name="q" value="{{ q }}" placeholder="Search title, owner or wave" aria-label="Search" style="min-width:240px">
+  <select name="stage" aria-label="Step">
+    <option value="">Any step</option>
+    {% for s, label in STAGE_LABELS.items() %}<option value="{{ s }}" {{ 'selected' if s == stage else '' }}>{{ label }}</option>{% endfor %}
+  </select>
+  <button type="submit" class="ghost btn-sm">Filter</button>
+  {% if q or stage %}<a href="/portfolio?view={{ view }}" class="src">clear</a>{% endif %}
+  <span style="flex:1"></span>
+  <span class="src">Next action: <span class="badge overdue" style="min-width:0">overdue</span> <span class="badge today" style="min-width:0">today</span> <span class="badge scheduled" style="min-width:0">scheduled</span> <span class="badge low" style="min-width:0">no date</span> · <span class="flag stuck">stuck</span> = no movement past the step's limit</span>
+</form>
+
+{% if total == 0 %}
+  <div class="card empty">No assets yet. Seed the synthetic demo with <code>forge seed</code>, or <a href="/new">add an asset</a>.</div>
+{% else %}
+<form method="post" action="/portfolio/bulk" id="bulk">
+  <input type="hidden" name="back" value="{{ here }}">
+  <div class="panel" style="overflow:visible">
+    <div class="ph" style="border-bottom:1px solid var(--line)">
+      <span class="aside"><span id="selcount">0</span> selected · bulk actions never move a step — stage moves stay one by one, on the asset page</span>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+        {% if can_bulk %}
+        <input type="text" name="owner" placeholder="Owner name" aria-label="Owner" style="width:150px">
+        <button type="submit" name="action" value="assign" class="ghost btn-sm">Assign owner</button>
+        <input type="text" name="wave" placeholder="Wave (e.g. 2027-Q1 energy)" aria-label="Wave" list="waves" style="width:190px">
+        <datalist id="waves">{% for w in waves %}<option value="{{ w }}">{% endfor %}</datalist>
+        <button type="submit" name="action" value="wave" class="ghost btn-sm">Add to wave</button>
+        {% endif %}
+        <button type="submit" name="action" value="export" class="ghost btn-sm">Export CSV</button>
+      </div>
+    </div>
+    <div style="overflow-x:auto">
+    <table style="border:none;border-radius:0">
+      <thead><tr>
+        <th style="width:34px"><input type="checkbox" aria-label="Select all" id="selall"></th>
+        <th>Asset</th><th>Step</th><th>Next action</th><th>Signals</th><th>Owner · wave</th>
+        <th title="ventureability: ranks, does not route">Score</th><th title="the streams' reading of the market — not the route">Market</th>
+      </tr></thead>
+      <tbody>
+      {% for r in rows %}
+        {% set a = r.asset %}{% set act = r.act %}{% set sc = r.score %}
+        <tr>
+          <td><input type="checkbox" name="ids" value="{{ a.id }}" aria-label="Select {{ a.title }}" class="sel"></td>
+          <td><a class="asset" href="/asset/{{ a.id }}">{{ a.title or "(untitled)" }}</a>
+              <div class="src">{{ a.asset_type.value.replace('_', ' ') }}{% if r.track == 'new_ip' %} · new IP{% endif %}</div></td>
+          <td class="nw">{{ r.stage_label }}</td>
+          <td style="min-width:240px">
+            {% if act and act.who != '—' %}
+              <span class="badge {{ r.state if r.state != 'unscheduled' else 'low' }}" style="min-width:0">{% if r.state == 'unscheduled' %}no date{% elif r.state == 'today' %}today{% else %}{{ r.state }} · {{ act.due.strftime('%-d %b') }}{% endif %}</span>
+              <div style="font-size:13px;margin-top:3px"><b>{{ act.who }}:</b> {{ act.what }}</div>
+            {% else %}<span class="muted">—</span>{% endif %}
+          </td>
+          <td class="nw">
+            {% if r.stuck %}<span class="flag stuck" title="no recorded movement since {{ r.last }}">stuck {{ r.stuck }} d</span>{% endif %}
+            {% if act and act.blocked_by %}<span class="flag todo" title="{{ act.blocked_by | join('; ') }}">{{ act.blocked_by | length }} blocking</span>{% endif %}
+            {% if not r.stuck and not (act and act.blocked_by) %}<span class="muted">—</span>{% endif %}
+          </td>
+          <td>{{ r.owner or '—' }}{% if r.wave %}<div class="src">{{ r.wave }}</div>{% endif %}</td>
+          <td class="score">{% if sc and sc.engine_score is not none %}{{ "%.2f"|format(sc.engine_score) }}{% else %}—{% endif %}</td>
+          <td>{% if sc and sc.needs_review(min_coverage) %}<span class="pill watch" title="evidence-poor — provisional">review</span>
+              {% elif sc and sc.engine_routing %}<span class="pill {{ sc.engine_routing }}">{{ sc.engine_routing }}</span>
+              {% else %}<span class="muted">—</span>{% endif %}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="8" class="empty">No asset in this view.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </div>
+</form>
+<script>
+  (function () {
+    var boxes = document.querySelectorAll("#bulk .sel"), all = document.getElementById("selall"),
+        n = document.getElementById("selcount");
+    function upd() { n.textContent = Array.prototype.filter.call(boxes, function (b) { return b.checked; }).length; }
+    boxes.forEach(function (b) { b.addEventListener("change", upd); });
+    if (all) all.addEventListener("change", function () { boxes.forEach(function (b) { b.checked = all.checked; }); upd(); });
+    // export is a download, not a page change: don't show the busy state for it
+    document.getElementById("bulk").addEventListener("submit", function (e) {
+      if (e.submitter && e.submitter.value === "export") { setTimeout(function () {
+        document.getElementById("busybar").style.display = "none";
+        e.submitter.disabled = false; e.submitter.classList.remove("busy"); e.submitter.textContent = "Export CSV"; }, 400); }
+    });
+  })();
+</script>
+{% endif %}
+{% endblock %}
