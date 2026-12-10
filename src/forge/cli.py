@@ -39,6 +39,7 @@ COMMAND_PERMISSIONS = {
     "assets": "view",
     "ingest-epo": "ingest",
     "ingest-cordis": "ingest",
+    "import": "import_records",
     "graph-cordis": "ingest",
     "graph": "view_graph",
     "hypotheses": "match",
@@ -103,6 +104,34 @@ def cmd_ingest_epo(args, session: Session) -> int:
     for f in report.failed:
         print(f"  FAILED {f.ref} [{f.stage}]: {f.error}")
     return 0 if report.ok else 1
+
+
+def cmd_import(args, session: Session) -> int:
+    from pathlib import Path
+
+    from .importer import ImportError_, apply, load_import_config, preview
+
+    path = Path(args.file)
+    try:
+        pv = preview(session, args.kind, path.read_bytes(), filename=path.name, licence=args.licence,
+                     cfg=load_import_config(), gov=args.gov)
+    except (OSError, ImportError_) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    print(f"{args.kind} import of {path.name}: " + ", ".join(
+        f"{pv.count(a)} {a}" for a in ("create", "update", "link", "unchanged")))
+    for issue in pv.issues:
+        where = f"line {issue.line}" if issue.line else "file"
+        print(f"  {issue.level.upper()} {where}: {issue.message}")
+    if not pv.ok:
+        print("nothing imported: fix the errors and run again", file=sys.stderr)
+        return 1
+    if args.dry_run:
+        print("dry run: nothing written")
+        return 0
+    counts = apply(session, pv, by=os.environ.get("FORGE_USER", "cli"))
+    print("imported: " + ", ".join(f"{v} {k.replace('_', ' ')}" for k, v in counts.items()))
+    return 0
 
 
 def cmd_ingest_cordis(args, session: Session) -> int:
@@ -610,6 +639,14 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("ingest-cordis", help="ingest EU project results from CORDIS")
     p.add_argument("refs", nargs="+", help="CORDIS result ids or URLs")
     p.set_defaults(func=cmd_ingest_cordis)
+
+    p = sub.add_parser("import", help="import a CSV export: portfolio (assets) or relationships (graph Layer 1)")
+    p.add_argument("kind", choices=["portfolio", "relationships"])
+    p.add_argument("file")
+    p.add_argument("--licence", default="internal",
+                   help="internal for a real export (production only); synthetic or public in development")
+    p.add_argument("--dry-run", action="store_true", help="validate and preview only")
+    p.set_defaults(func=cmd_import)
 
     p = sub.add_parser("graph-cordis", help="populate Layer-0 graph from CORDIS projects")
     p.add_argument("refs", nargs="+", help="CORDIS project ids or URLs")

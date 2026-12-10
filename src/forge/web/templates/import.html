@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block title %}Import — FORGE{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <div>
+    <h2 class="page">Import from your systems</h2>
+    <p class="kicker">A CSV export of your IP-management system or contracts register. You see every row checked before anything is written; then all rows go in, or none.</p>
+  </div>
+</div>
+{% if note %}<div class="flash good">{{ note }}</div>{% endif %}
+{% if error %}<div class="flash bad">{{ error }}</div>{% endif %}
+
+{% if not pv %}
+<div class="cols">
+  <section class="main-col">
+    <form method="post" action="/import/preview" enctype="multipart/form-data" class="panel">
+      <div class="ph"><h2>1 · Choose the file</h2></div>
+      <div class="pb">
+        <fieldset style="border:none;padding:0;margin:0 0 14px">
+          <legend class="muted" style="margin-bottom:6px">What does it contain?</legend>
+          {% for k, label in KINDS.items() %}
+          <label style="display:block;margin:4px 0"><input type="radio" name="kind" value="{{ k }}" {{ 'checked' if k == kind else '' }}> {{ label }}</label>
+          {% endfor %}
+        </fieldset>
+        <label class="muted" for="file">CSV file (comma, semicolon or tab; UTF-8 or Excel)</label><br>
+        <input id="file" type="file" name="file" accept=".csv,.txt,text/csv" required style="margin:6px 0 14px">
+        <br>
+        <label class="muted" for="licence">Data licence</label><br>
+        <select id="licence" name="licence" style="margin:6px 0 14px">
+          {% for l in licences %}<option value="{{ l }}">{{ l }}</option>{% endfor %}
+        </select>
+        {% if mode == 'development' %}<p class="src" style="margin:0 0 14px">Development mode: only synthetic or public files (rule 6). A real export enters only in production_eu, under the GDPR / EU-hosting protocols.</p>{% endif %}
+        <button type="submit" data-busy="Checking every row…">Check the file</button>
+      </div>
+    </form>
+  </section>
+  <aside class="side-col">
+    <div class="panel">
+      <div class="ph"><h2>Good to know</h2></div>
+      <div class="pb">
+        <ul class="src" style="margin:0 0 0 16px;padding:0;line-height:1.6">
+          <li>Column names in English or Italian are recognised (<em>Docket</em>, <em>Numero pratica</em>, <em>Filing date</em>, <em>Data deposito</em>…). Others are mapped in <code>config/import.yaml</code>.</li>
+          <li>Lists in a cell (inventors, owners, IPC) use <code>|</code>. Dates: <code>2024-03-31</code> or <code>31/03/2024</code>.</li>
+          <li>Re-import the same case reference to update it: only changed fields change, and the history keeps every source.</li>
+          <li>A publication number links a row to a patent already fetched from EPO.</li>
+          <li>Company ties: no email, phone or contact-person columns — contacts go only to the restricted register (GDPR).</li>
+        </ul>
+        <p class="src" style="margin:10px 0 0">Templates: <code>docs/import/portfolio_example.csv</code>, <code>docs/import/relationships_example.csv</code></p>
+      </div>
+    </div>
+  </aside>
+</div>
+{% else %}
+<div class="panel" style="margin-bottom:18px">
+  <div class="ph"><h2>2 · Check — {{ pv.filename }}</h2><span class="aside">{{ KINDS[pv.kind].split(' —')[0] }} · licence {{ pv.licence }}</span></div>
+  <div class="pb">
+    <div class="kpis" style="margin-bottom:12px;grid-template-columns:repeat(5,minmax(0,1fr))">
+      {% for a, label in [('create', 'new'), ('update', 'updated'), ('link', 'linked to existing'), ('unchanged', 'unchanged')] %}
+      <div class="kpi"><div class="n">{{ pv.count(a) }}</div><div class="t">{{ label }}</div></div>
+      {% endfor %}
+      <div class="kpi"><div class="n {{ 'danger' if pv.errors else '' }}">{{ pv.errors | length }}</div><div class="t">errors</div></div>
+    </div>
+    {% if pv.errors %}
+      <div class="flash bad">Nothing can be imported until these are fixed in the file:</div>
+      <ul style="margin:0 0 12px 18px;padding:0">{% for i in pv.errors %}<li>{% if i.line %}<b>Line {{ i.line }}</b> — {% endif %}{{ i.message }}</li>{% endfor %}</ul>
+    {% endif %}
+    {% if pv.warnings %}
+      <details {{ 'open' if not pv.errors else '' }}><summary class="src" style="cursor:pointer">{{ pv.warnings | length }} warning(s) — the import can go ahead</summary>
+      <ul class="src" style="margin:6px 0 0 18px;padding:0">{% for i in pv.warnings %}<li>{% if i.line %}Line {{ i.line }} — {% endif %}{{ i.message }}</li>{% endfor %}</ul></details>
+    {% endif %}
+    <p class="src" style="margin:10px 0 0">Columns recognised: {% for k, h in pv.columns.items() %}<code>{{ h }}</code> → {{ k.replace('_', ' ') }}{{ ', ' if not loop.last else '' }}{% endfor %}</p>
+  </div>
+</div>
+
+{% if pv.rows %}
+<div class="panel" style="margin-bottom:18px">
+  <table style="border:none;border-radius:0">
+    <thead><tr><th>Line</th><th>What happens</th><th>{{ 'Case' if pv.kind == 'portfolio' else 'Tie' }}</th><th>Details</th></tr></thead>
+    <tbody>
+    {% for r in pv.rows %}
+      <tr>
+        <td>{{ r.line }}</td>
+        <td><span class="badge {{ {'create':'ok','update':'medium','link':'medium','unchanged':'low'}[r.action] }}">{{ {'create':'new','update':'update','link':'link','unchanged':'unchanged'}[r.action] }}</span></td>
+        <td>{% if pv.kind == 'portfolio' %}<b>{{ r.values.reference }}</b> · {% endif %}{{ r.label }}</td>
+        <td class="src">{% if r.changes %}changes: {{ r.changes | join(', ') | replace('_', ' ') }}{% elif pv.kind == 'portfolio' %}{{ r.values.asset_type | replace('_', ' ') }}{% if r.values.key_dates %} · {{ r.values.key_dates | length }} date(s){% endif %}{% else %}{{ 'existing company' if r.action == 'link' else ('new company' if r.action == 'create' else 'already recorded') }}{% if r.values.start_date %} · from {{ r.values.start_date }}{% endif %}{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<div style="display:flex;gap:12px;align-items:center">
+  {% if pv.ok and pv.rows %}
+  <form method="post" action="/import/apply" style="margin:0">
+    <input type="hidden" name="kind" value="{{ pv.kind }}"><input type="hidden" name="licence" value="{{ pv.licence }}">
+    <input type="hidden" name="filename" value="{{ pv.filename }}"><input type="hidden" name="payload" value="{{ payload }}">
+    <button type="submit" data-busy="Importing…">3 · Import {{ pv.rows | length }} row(s)</button>
+  </form>
+  {% endif %}
+  <a class="btn ghost" href="/import?kind={{ pv.kind }}">{{ 'Choose another file' if pv.ok else 'Upload the corrected file' }}</a>
+</div>
+{% endif %}
+{% endblock %}

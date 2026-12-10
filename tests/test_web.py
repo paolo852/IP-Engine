@@ -796,3 +796,47 @@ def test_follow_up_button_over_http(client, seeded, monkeypatch):
     # the portfolio shows the date and the asset is no longer stuck
     row = client.get("/portfolio?q=Enzymatic").text
     assert "scheduled ·" in row and "stuck 35 d" not in row
+
+
+# -- CSV import (portfolio + relationships) ----------------------------------------------
+def test_import_preview_then_apply(client, session, monkeypatch):
+    import re
+    from pathlib import Path
+
+    from forge.db.models import Asset, Relationship
+
+    monkeypatch.setenv("FORGE_ROLE", "tto")
+    page = client.get("/import")
+    assert page.status_code == 200 and "Check the file" in page.text
+    data = (Path(__file__).resolve().parents[1] / "docs/import/portfolio_example.csv").read_bytes()
+    pv = client.post("/import/preview", data={"kind": "portfolio", "licence": "synthetic"},
+                     files={"file": ("portfolio_example.csv", data, "text/csv")})
+    assert pv.status_code == 200
+    assert "SYN-2019-014" in pv.text and "Import 3 row(s)" in pv.text
+    assert session.query(Asset).count() == 0  # the preview writes nothing
+    payload = re.search(r'name="payload" value="([^"]+)"', pv.text).group(1)
+    done = client.post("/import/apply", data={"kind": "portfolio", "licence": "synthetic",
+                                              "filename": "portfolio_example.csv", "payload": payload},
+                       follow_redirects=False)
+    assert done.status_code == 303 and done.headers["location"].startswith("/portfolio?note=")
+    assert session.query(Asset).count() == 3
+
+    rel = (Path(__file__).resolve().parents[1] / "docs/import/relationships_example.csv").read_bytes()
+    pv = client.post("/import/preview", data={"kind": "relationships", "licence": "synthetic"},
+                     files={"file": ("ties.csv", rel, "text/csv")})
+    payload = re.search(r'name="payload" value="([^"]+)"', pv.text).group(1)
+    client.post("/import/apply", data={"kind": "relationships", "licence": "synthetic",
+                                       "filename": "ties.csv", "payload": payload})
+    assert session.query(Relationship).count() == 3
+
+
+def test_import_shows_row_errors_and_refuses_real_data(client, session, monkeypatch):
+    monkeypatch.setenv("FORGE_ROLE", "analyst")
+    bad = client.post("/import/preview", data={"kind": "portfolio", "licence": "synthetic"},
+                      files={"file": ("x.csv", b"ref;title\nA;\n", "text/csv")})
+    assert "Line 2" in bad.text and "missing title" in bad.text and "/import/apply" not in bad.text
+    real = client.post("/import/preview", data={"kind": "portfolio", "licence": "internal"},
+                       files={"file": ("x.csv", b"ref;title\nA;X\n", "text/csv")})
+    assert "synthetic" in real.text and "/import/apply" not in real.text
+    monkeypatch.setenv("FORGE_ROLE", "committee")
+    assert client.get("/import").status_code == 403

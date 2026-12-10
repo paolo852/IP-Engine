@@ -20,6 +20,8 @@ PERMISSIONS = frozenset(
     {
         "view",
         "ingest",
+        # importing the university's own CSV exports (portfolio, Layer-1 ties)
+        "import_records",
         "run_pipeline",
         "decide",
         "record_outcome",

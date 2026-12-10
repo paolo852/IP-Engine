@@ -114,6 +114,10 @@ def create_app(
     register_workspace_routes(app, session_factory=session_factory, principal_fn=_principal, gov=gov,
                               can=_can, templates=_TEMPLATES, config_dir=config_dir)
 
+    from .importing import register_import_routes
+
+    register_import_routes(app, session_factory=session_factory, principal_fn=_principal, gov=gov,
+                           templates=_TEMPLATES, config_dir=config_dir)
     from .home import register_home_routes
 
     register_home_routes(app, session_factory=session_factory, principal_fn=_principal, gov=gov, can=_can,

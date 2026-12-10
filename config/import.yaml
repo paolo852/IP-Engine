@@ -1,0 +1,86 @@
+# CSV import (portfolio + relationships) — CONFIG, not code (rule 3).
+#
+# Every university's IP-management system exports different column names: map
+# them here, never in code. Headers are matched case-insensitively, ignoring
+# spaces, dots, dashes and underscores ("Filing date" = "filing_date" = "FILING-DATE").
+# The first alias found in the file wins. Extend the lists for a new system.
+
+# Lists inside a cell (inventors, owners…) are separated by this character.
+# A semicolon also works when the file itself is comma-separated.
+list_separator: "|"
+# Accepted date formats, tried in order (ISO first; then European day-first).
+date_formats: ["%Y-%m-%d", "%d/%m/%Y", "%d.%m.%Y", "%d-%m-%Y", "%Y/%m/%d"]
+# Largest file accepted (bytes) — an export of a whole portfolio fits easily.
+max_bytes: 5000000
+
+portfolio:
+  # The stable reference of a case in the source system (docket / case number).
+  # Re-importing the same reference UPDATES that asset instead of duplicating it.
+  columns:
+    reference: [reference, ref, docket, docket number, case number, case ref, case id,
+                numero pratica, pratica, rif, riferimento, id]
+    asset_type: [type, asset type, kind, tipo, tipologia]
+    title: [title, invention title, titolo, titolo invenzione]
+    abstract: [abstract, summary, riassunto, sommario]
+    claims_or_description: [claims, description, claims or description, rivendicazioni, descrizione]
+    inventors: [inventors, inventor, inventori, inventore]
+    owners: [owners, owner, applicants, applicant, assignee, titolari, titolare, richiedente]
+    co_owners: [co owners, co-owners, coowners, contitolari, contitolare]
+    legal_status: [legal status, status, stato, stato legale]
+    fee_status: [fee status, fees, annuity status, renewal status, tasse, stato tasse, annualita]
+    encumbrances: [encumbrances, licence, license, licences, licenses, active licence,
+                   option, licenza, licenze, vincoli]
+    publication_number: [publication number, publication no, publication, numero pubblicazione,
+                         pubblicazione]
+    priority_date: [priority date, data priorita]
+    filing_date: [filing date, application date, data deposito, deposito]
+    publication_date: [publication date, data pubblicazione]
+    grant_date: [grant date, data concessione, concessione]
+    end_date: [project end, end date, project end date, data fine, fine progetto]
+    licence_date: [licence date, license date, data licenza]
+    classification_codes: [ipc, cpc, classification, classifications, classificazione]
+  # Values of the "type" column mapped onto the Engine's asset types.
+  asset_types:
+    patent: [patent, patent application, brevetto, domanda di brevetto, ep, us, wo, pct]
+    software: [software, code, codice]
+    dataset: [dataset, data, dati]
+    thesis: [thesis, phd thesis, doctoral result, tesi, tesi di dottorato]
+    project_result: [project result, result, ker, key exploitable result, risultato di progetto]
+    disclosure: [disclosure, invention disclosure, idf, dichiarazione di invenzione]
+  # Used when the file has no type column.
+  default_asset_type: patent
+
+relationships:
+  columns:
+    company: [company, company name, organisation, organization, partner, azienda, impresa,
+              ragione sociale]
+    registry_id: [registry id, vat, vat number, pic, company number, partita iva, piva, codice fiscale]
+    country: [country, nation, paese, nazione]
+    sector: [sector, industry, settore]
+    size: [size, company size, dimensione]
+    type: [type, relationship, relationship type, tie, tipo, tipo rapporto, rapporto]
+    university_unit: [unit, department, university unit, lab, dipartimento, struttura, laboratorio]
+    topic: [topic, title, subject, project, oggetto, titolo, argomento, progetto]
+    start_date: [start, start date, from, data inizio, inizio]
+    end_date: [end, end date, to, data fine, fine]
+    strength: [strength, forza]
+    reference: [reference, contract number, contract id, ref, numero contratto, rif, riferimento]
+  types:
+    research_contract: [research contract, contract, commissioned research, contratto di ricerca,
+                        contratto, ricerca commissionata, conto terzi]
+    collaborative_project: [collaborative project, project, joint project, progetto collaborativo,
+                            progetto, progetto congiunto]
+    spin_off: [spin-off, spin off, spinoff, startup, start-up]
+    industrial_phd: [industrial phd, industrial doctorate, dottorato industriale]
+    lab_sponsor: [lab sponsor, sponsor, sponsorship, sponsorizzazione]
+    alumni_employer: [alumni employer, alumni, ex alunni]
+    committee_member: [committee member, advisory board, comitato]
+    licence: [licence, license, licensee, licenza, licenziatario]
+    other: [other, altro]
+  # A licence is recorded as "other" in the graph with the word kept in the topic
+  # (the relationship schema has no licence type).
+  default_strength: medium
+  # Columns that would carry personal data are REFUSED: contacts go only to the
+  # restricted contact register, never through this import (GDPR, rule 6).
+  personal_data_columns: [email, e-mail, mail, phone, telephone, tel, mobile, cellulare, telefono,
+                          contact, contact person, contatto, referente, person, persona, name of contact]

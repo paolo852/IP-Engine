@@ -243,6 +243,10 @@ New capability — need-matching, graph, routing:
   (deadline risk, snooze, FYI); portfolio table with saved views and non-stage bulk actions;
   renewals page; two-column asset page (blocking vs "to complete"); Workspace triage.
   Next-action state and "stuck" (config/worklist.yaml) stay two separate signals. Done.
+- **T20** CSV import from the university's systems (config/import.yaml, docs/import/): portfolio →
+  grounded assets (re-import by case reference updates; publication number links EPO assets) and
+  relationships → graph Layer 1 (personal-data columns refused). Preview with per-line errors, then
+  all-or-nothing apply; development accepts synthetic/public only. Done.
 ---
 ## 9. Test fixtures
 Public patent **US10041971B2** (diamond NV-centre scanning sensor) is the standard
