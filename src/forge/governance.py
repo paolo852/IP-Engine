@@ -38,6 +38,14 @@ PERMISSIONS = frozenset(
         # sprint lead records gate outcomes.
         "screen",
         "run_sprint",
+        # Renewals, filing at disclosure (institutional authority) and the
+        # Matching Workspace (Excellence §1.2.2 / §1.2.5).
+        "renew",
+        "file",
+        "workspace",
+        "open_capability",
+        "submit_need",
+        "view_confidential",
         "admin",
     }
 )

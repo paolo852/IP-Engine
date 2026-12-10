@@ -36,8 +36,14 @@ rbac:
   roles:
     viewer:    [view, view_graph]
     # T2M Unit (operators, practitioners, Fellows): screening, mapping, interviews, sprints
-    analyst:   [view, ingest, run_pipeline, view_graph, match, validate, record_trl, run_sprint]
-    # TTO: confirms status, rights and know-how holder (Step 1); approves releases
-    tto:       [view, view_graph, screen, validate, record_trl, run_sprint]
+    analyst:   [view, ingest, run_pipeline, view_graph, match, validate, record_trl, run_sprint,
+                workspace, open_capability]
+    # TTO: Step 1 screening, filing at disclosure, renewal decisions, confidential capabilities
+    tto:       [view, view_graph, screen, validate, record_trl, run_sprint, renew, file,
+                workspace, open_capability, view_confidential]
     committee: [view, decide, record_outcome, view_graph, validate]
+    # Researchers open capabilities (their own competences, results, disclosures)
+    researcher: [view, open_capability]
+    # Partner companies / challenge owners enter needs through the dedicated channel only
+    partner:   [submit_need]
     admin:     [admin]

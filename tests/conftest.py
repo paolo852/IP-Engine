@@ -14,6 +14,12 @@ from forge.db.base import create_db_engine, make_session_factory
 from ._pg import PostgresUnavailable, start_embedded
 
 _TABLES = (
+    "ws_match_event",
+    "ws_match",
+    "ws_capability",
+    "ws_need",
+    "filing_decision",
+    "renewal_decision",
     "sprint_gate",
     "sprint",
     "park_record",

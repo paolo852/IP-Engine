@@ -42,8 +42,23 @@ from .db.models import (
 from .fit import Gate, fit_gate
 
 FLOW = ("screen", "map_adopters", "validate", "decide", "execute", "done")
+# New IP (Excellence §1.2.5): a day-zero brief takes the place of steps 1-2, then
+# the asset shares validation, the committee and the sprints with the stock.
+LIGHT_FLOW = ("brief", "validate", "decide", "execute", "done")
 OFF_FLOW = ("parked", "watch", "released", "excluded")
-STAGES = FLOW + OFF_FLOW
+STAGES = FLOW + ("brief",) + OFF_FLOW
+
+TRIGGERS = {
+    "disclosure": "At disclosure — before the filing decision",
+    "doctoral": "Doctoral result — before the candidate leaves",
+    "project_end": "Project in its final year — before the consortium dissolves",
+}
+FILING_DECISIONS = {
+    "file": "File",
+    "file_narrow": "File narrowly (fewer countries or claims)",
+    "defer": "Defer (more evidence first)",
+    "do_not_file": "Do not file",
+}
 
 STAGE_LABELS = {
     "screen": "1 · Screen",
@@ -51,6 +66,7 @@ STAGE_LABELS = {
     "validate": "3 · Validate",
     "decide": "4 · Decide",
     "execute": "5 · Execute",
+    "brief": "Day-zero brief",
     "done": "Done",
     "parked": "Parked",
     "watch": "Watch list",
@@ -58,6 +74,7 @@ STAGE_LABELS = {
     "excluded": "Not dormant",
 }
 STAGE_OWNERS = {
+    "brief": "T2M Unit + TTO",
     "screen": "T2M Unit + TTO",
     "map_adopters": "T2M Fellows",
     "validate": "T2M Fellows & practitioners",
@@ -218,7 +235,36 @@ def gate_execute(session: Session, asset_id: uuid.UUID) -> Gate:
     return Gate(False, ["the sprint has not passed its final gate with a recorded output"])
 
 
+def get_stage_row(session: Session, asset_id: uuid.UUID) -> AssetStage | None:
+    return session.execute(select(AssetStage).where(AssetStage.asset_id == asset_id)).scalar_one_or_none()
+
+
+def latest_filing(session: Session, asset_id: uuid.UUID):
+    from .db.models import FilingDecision
+
+    return session.execute(
+        select(FilingDecision).where(FilingDecision.asset_id == asset_id)
+        .order_by(FilingDecision.decided_at.desc()).limit(1)
+    ).scalars().first()
+
+
+def gate_brief(session: Session, asset_id: uuid.UUID) -> Gate:
+    """New IP: the day-zero brief is done when adopters are named and the moment's
+    own condition is met (filing decided / owner and next step named)."""
+    row = get_stage_row(session, asset_id)
+    reasons = list(gate_map(session, asset_id).reasons)
+    trigger = row.trigger if row else None
+    if trigger == "disclosure" and latest_filing(session, asset_id) is None:
+        reasons.append("the TTO has not recorded the filing decision")
+    if trigger == "project_end" and not (row.owner and row.next_step):
+        reasons.append("name an owner and a next step before the consortium dissolves")
+    if trigger == "doctoral" and not row.owner:
+        reasons.append("name who takes the result forward after the candidate leaves")
+    return Gate(not reasons, reasons)
+
+
 GATES = {
+    "brief": gate_brief,
     "screen": gate_screen,
     "map_adopters": gate_map,
     "validate": fit_gate,
@@ -242,7 +288,7 @@ def advance(session: Session, asset: Asset, *, actor: str, note: str | None = No
     gate = GATES[cur](session, asset.id)
     if not gate.ok:
         raise GateError("; ".join(gate.reasons))
-    nxt = FLOW[FLOW.index(cur) + 1]
+    nxt = "validate" if cur == "brief" else FLOW[FLOW.index(cur) + 1]
     _set_stage(session, asset.id, nxt, actor=actor, note=note)
     return nxt
 
@@ -453,6 +499,20 @@ def next_action(session: Session, asset_id: uuid.UUID, *, today: date | None = N
 
     today = today or date.today()
     stage = get_stage(session, asset_id)
+    if stage == "brief":
+        row = get_stage_row(session, asset_id)
+        gate = gate_brief(session, asset_id)
+        due = row.deadline if row else None
+        if gate.ok:
+            return NextAction(stage, "T2M Unit", "Brief done — start the adopter conversations (fit gate)",
+                              due=due, overdue=bool(due and due < today))
+        if row and row.trigger == "disclosure" and latest_filing(session, asset_id) is None:
+            return NextAction(stage, "TTO", "Decide whether, where and how broadly to file, using the day-zero brief",
+                              gate.reasons, due=due, overdue=bool(due and due < today))
+        what = {"doctoral": "Meet potential adopters before the candidate leaves",
+                "project_end": "Name an owner and a next step before the consortium dissolves"}.get(
+                    row.trigger if row else "", "Complete the day-zero brief")
+        return NextAction(stage, "T2M Unit", what, gate.reasons, due=due, overdue=bool(due and due < today))
     if stage == "screen":
         sc = latest_screening(session, asset_id)
         if sc is None:
@@ -513,3 +573,56 @@ def pipeline(session: Session, *, today: date | None = None) -> dict[str, list[t
         stage = stages.get(asset.id, "screen")
         out[stage].append((asset, next_action(session, asset.id, today=today)))
     return out
+
+
+# -- new IP: the light track (Excellence §1.2.5) -----------------------------
+def start_new_ip(session: Session, asset: Asset, *, trigger: str, actor: str,
+                 deadline: date | None = None, owner: str | None = None, note: str | None = None) -> None:
+    """Put a newly created asset on the light track: the day-zero brief replaces
+    steps 1-2 (it is not dormant — the point is to prevent dormancy)."""
+    if trigger not in TRIGGERS:
+        raise ValueError(f"trigger must be one of {list(TRIGGERS)}")
+    row = get_stage_row(session, asset.id)
+    if row is not None and (row.stage != "screen" or stage_history(session, asset.id)):
+        raise GateError("only an asset that has not entered the flow yet can start the new-IP track")
+    if row is None:
+        row = AssetStage(asset_id=asset.id, stage="brief")
+        session.add(row)
+    row.stage = "brief"
+    row.track = "new_ip"
+    row.trigger = trigger
+    row.deadline = deadline
+    row.owner = (owner or "").strip() or None
+    session.add(StageEvent(asset_id=asset.id, from_stage=None, to_stage="brief", actor=actor,
+                           note=note or TRIGGERS[trigger]))
+    session.commit()
+
+
+def set_owner(session: Session, asset: Asset, *, owner: str | None, next_step: str | None,
+              deadline: date | None = None) -> None:
+    row = get_stage_row(session, asset.id)
+    if row is None:
+        row = AssetStage(asset_id=asset.id, stage="screen")
+        session.add(row)
+    row.owner = (owner or "").strip() or None
+    row.next_step = (next_step or "").strip() or None
+    if deadline is not None:
+        row.deadline = deadline
+    session.commit()
+
+
+def record_filing(session: Session, asset: Asset, *, decision: str, decided_by: str,
+                  territories: str | None = None, scope_note: str | None = None,
+                  early_adopters: str | None = None, rationale: str | None = None):
+    """The TTO's filing decision at disclosure, informed by the day-zero brief.
+    Filing authority remains institutional (permission ``file``)."""
+    from .db.models import FilingDecision
+
+    if decision not in FILING_DECISIONS:
+        raise ValueError(f"decision must be one of {list(FILING_DECISIONS)}")
+    row = FilingDecision(asset_id=asset.id, decision=decision, territories=territories or None,
+                         scope_note=scope_note or None, early_adopters=early_adopters or None,
+                         rationale=rationale or None, decided_by=decided_by)
+    session.add(row)
+    session.commit()
+    return row

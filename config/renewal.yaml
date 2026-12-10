@@ -1,0 +1,11 @@
+# Patent renewal decisions — CONFIG, not code (rule 3).
+# "Each patent renewal deadline becomes an explicit decision informed by the
+# latest market evidence" (Excellence §1.2.5). The university decides; the Engine
+# assembles the evidence and suggests, with its reasons.
+
+# Renewal fees fall due on each filing anniversary from this year of the term
+# (EPO practice: the 3rd-year fee is due at the 2nd anniversary).
+first_renewal_year: 3
+max_term_years: 20
+# Renewals due within this many days appear on the board and on the asset page.
+window_days: 90

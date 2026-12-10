@@ -863,6 +863,13 @@ class AssetStage(Base):
     )
     stage: Mapped[str] = mapped_column(String(32), nullable=False)
     wave: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # "stock" = dormant IP (five steps); "new_ip" = light track at IP creation
+    # (Excellence §1.2.5), whose day-zero brief replaces steps 1-2.
+    track: Mapped[str] = mapped_column(String(16), nullable=False, default="stock")
+    trigger: Mapped[str | None] = mapped_column(String(32), nullable=True)  # disclosure|doctoral|project_end
+    owner: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    next_step: Mapped[str | None] = mapped_column(Text, nullable=True)
+    deadline: Mapped[date | None] = mapped_column(Date, nullable=True)  # e.g. PhD end, consortium end
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
     )
@@ -994,3 +1001,157 @@ class SprintGate(Base):
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     sprint: Mapped[Sprint] = relationship(back_populates="gates")
+
+
+
+class RenewalDecision(Base):
+    """An explicit decision at a patent renewal deadline (Excellence §1.2.4/§1.2.5).
+
+    "Each patent renewal deadline becomes an explicit decision informed by the
+    latest market evidence." The evidence shown at decision time is snapshotted.
+    Release needs the university's approval.
+    """
+
+    __tablename__ = "renewal_decision"
+    __table_args__ = (UniqueConstraint("asset_id", "due_on", name="uq_renewal_decision_due"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    asset_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("asset.id", ondelete="CASCADE"), nullable=False
+    )
+    due_on: Mapped[date] = mapped_column(Date, nullable=False)
+    decision: Mapped[str] = mapped_column(String(32), nullable=False)  # renew|renew_narrowed|let_lapse|release
+    rationale: Mapped[str | None] = mapped_column(Text, nullable=True)
+    engine_suggestion: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    evidence: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    approved_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    decided_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    decided_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class FilingDecision(Base):
+    """At disclosure: the TTO's filing decision informed by the day-zero brief.
+
+    "The TTO uses it to decide whether, where and how broadly to file … Filing
+    authority remains institutional."
+    """
+
+    __tablename__ = "filing_decision"
+    __table_args__ = (Index("ix_filing_decision_asset", "asset_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    asset_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("asset.id", ondelete="CASCADE"), nullable=False
+    )
+    decision: Mapped[str] = mapped_column(String(32), nullable=False)  # file|file_narrow|defer|do_not_file
+    territories: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    scope_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    early_adopters: Mapped[str | None] = mapped_column(Text, nullable=True)  # who to contact early
+    rationale: Mapped[str | None] = mapped_column(Text, nullable=True)
+    decided_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    decided_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+# ---------------------------------------------------------------------------
+# Matching Workspace (Excellence §1.2.2): Need / Capability / Match. The shared
+# space where researcher, TTO and venture builder discuss and decide around a
+# market need. Values validated in forge.workspace; stored as text.
+# ---------------------------------------------------------------------------
+class WsNeed(Base):
+    """A problem brought by a company. AI-prepared drafts become Needs only after
+    a person validates them; a validated Need without a solution stays open as a
+    brief for research groups."""
+
+    __tablename__ = "ws_need"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    problem: Mapped[str] = mapped_column(Text, nullable=False)
+    company_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("company.id", ondelete="SET NULL"), nullable=True
+    )
+    company_name: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    sector: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    source: Mapped[str] = mapped_column(String(32), nullable=False)  # interview|partner_channel|ai_draft
+    source_ref: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)  # draft|validated|closed
+    terms: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    entered_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    validated_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    validated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+    company: Mapped[Company | None] = relationship()
+
+
+class WsCapability(Base):
+    """A competence, research line, disclosure, result, thesis or project of the
+    university — optionally linked to an asset in the store. Pre-disclosure
+    capabilities are confidential."""
+
+    __tablename__ = "ws_capability"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    kind: Mapped[str] = mapped_column(String(32), nullable=False)
+    asset_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("asset.id", ondelete="SET NULL"), nullable=True
+    )
+    group_name: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    owner: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    confidential: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    synthetic: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    terms: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    opened_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+    asset: Mapped[Asset | None] = relationship()
+
+
+class WsMatch(Base):
+    """The link between a Need and a Capability, where the conversation and every
+    decision are recorded. Moves through explicit states (proposed, in dialogue,
+    direction decided, in development, converted, archived with a reason)."""
+
+    __tablename__ = "ws_match"
+    __table_args__ = (UniqueConstraint("need_id", "capability_id", name="uq_ws_match_pair"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    need_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("ws_need.id", ondelete="CASCADE"), nullable=False)
+    capability_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("ws_capability.id", ondelete="CASCADE"), nullable=False
+    )
+    state: Mapped[str] = mapped_column(String(32), nullable=False)
+    direction: Mapped[str | None] = mapped_column(Text, nullable=True)
+    archive_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    proposed_by: Mapped[str] = mapped_column(String(128), nullable=False)  # "engine" or a person
+    shared_terms: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
+    )
+
+    need: Mapped[WsNeed] = relationship()
+    capability: Mapped[WsCapability] = relationship()
+    events: Mapped[list["WsMatchEvent"]] = relationship(
+        back_populates="match", cascade="all, delete-orphan", order_by="WsMatchEvent.at"
+    )
+
+
+class WsMatchEvent(Base):
+    """One entry in a Match's record: a conversation note or a state change."""
+
+    __tablename__ = "ws_match_event"
+    __table_args__ = (Index("ix_ws_match_event_match", "match_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    match_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("ws_match.id", ondelete="CASCADE"), nullable=False)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)  # note | state
+    from_state: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    to_state: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    actor: Mapped[str] = mapped_column(String(128), nullable=False)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+    match: Mapped[WsMatch] = relationship(back_populates="events")
