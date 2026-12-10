@@ -533,16 +533,29 @@ def next_action(session: Session, asset_id: uuid.UUID, *, today: date | None = N
         from .db.models import NeedOutcome
         from .fit import latest_fits
 
+        from .followup import next_reply_due, silences
+        from .worklist import load_worklist_config
+
         gate = fit_gate(session, asset_id)
         if gate.ok:
             return NextAction(stage, "T2M Unit", "Fit gate passed — send to the committee")
         fits = latest_fits(session, asset_id)
+        wcfg = load_worklist_config()
+        reply = next_reply_due(session, asset_id, today=today, cfg=wcfg)
+        chase = [s for s in silences(session, asset_id, today=today, cfg=wcfg) if s.due]
+        late = dict(due=reply, overdue=bool(reply and reply < today))
+        if chase:
+            names = ", ".join(s.company_name for s in chase)
+            return NextAction(stage, "T2M Fellows", f"Follow up {names} (no reply for {chase[0].days} days) — "
+                              "or interview another named adopter, or park with a condition", gate.reasons, **late)
         if fits and not any(v.outcome is NeedOutcome.need_confirmed for v in fits):
-            return NextAction(stage, "T2M Fellows", "No adopter has confirmed the need yet — interview "
-                              "another named adopter, or park with a condition", gate.reasons)
+            what = ("Wait for the reply to the follow-up — meanwhile interview another named adopter"
+                    if reply else "No adopter has confirmed the need yet — interview another named adopter, "
+                    "or park with a condition")
+            return NextAction(stage, "T2M Fellows", what, gate.reasons, **late)
         if fits:
             return NextAction(stage, "T2M Fellows", "Complete the fit record and get the company to "
-                              "confirm the summary", gate.reasons)
+                              "confirm the summary", gate.reasons, **late)
         return NextAction(stage, "T2M Fellows", "Interview the named adopters and write fit records",
                           gate.reasons)
     if stage == "decide":

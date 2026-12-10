@@ -7,7 +7,7 @@ a step cannot move.
 from __future__ import annotations
 
 import uuid
-from datetime import date
+from datetime import date, timedelta
 from urllib.parse import quote
 
 from fastapi import FastAPI, Form, HTTPException
@@ -143,6 +143,18 @@ def asset_flow_context(session, asset, principal, can, cfgs: dict, *, today: dat
         if prev is None or (when and prev[0] and when > prev[0]):
             last_contact[v.company_id] = (when, v.outcome.value.replace("_", " "))
 
+    # Adopters that have not answered, and the follow-ups sent so far ("Follow up").
+    from ..followup import CHANNELS as FOLLOW_UP_CHANNELS
+    from ..followup import follow_ups, silences
+
+    wcfg = load_worklist_config(f"{cfgs['config_dir']}/worklist.yaml")
+    silent = silences(session, asset.id, today=today, cfg=wcfg)
+    follow_up_log = follow_ups(session, asset.id)
+    for f in follow_up_log:
+        prev = last_contact.get(f.company_id)
+        if prev is None or (prev[0] and f.sent_at.date() > prev[0]):
+            last_contact[f.company_id] = (f.sent_at.date(), "followed up")
+
     # Non-blocking "to complete" flags, kept apart from the gate's blocking conditions.
     open_stage = stage in ("brief", "screen", "map_adopters", "validate", "decide", "execute")
     trl_row = latest_trl_check(session, asset.id)
@@ -151,12 +163,16 @@ def asset_flow_context(session, asset, principal, can, cfgs: dict, *, today: dat
         to_complete.append("inventor TRL not asked yet")
     if open_stage and not (stage_row and stage_row.owner):
         to_complete.append("no named owner")
-    wcfg = load_worklist_config(f"{cfgs['config_dir']}/worklist.yaml")
     idle = stuck_days(stage, last_activity(session).get(asset.id), today, wcfg)
     if idle:
         to_complete.append(f"no recorded movement for {idle} days")
 
     return {
+        "silences": silent,
+        "follow_up_log": follow_up_log,
+        "FOLLOW_UP_CHANNELS": FOLLOW_UP_CHANNELS,
+        "follow_up_default": (today + timedelta(days=wcfg.reply_window_days)).isoformat(),
+        "follow_up_min": (today + timedelta(days=1)).isoformat(),
         "lists_ties": ties,
         "last_contact": last_contact,
         "to_complete": to_complete,
@@ -430,6 +446,25 @@ def register_flow_routes(app: FastAPI, *, session_factory, principal_fn, gov, cf
         def fn(session, asset, principal):
             set_owner(session, asset, owner=owner, next_step=next_step, deadline=_parse_date(deadline))
             return "Owner and next step saved."
+        return _run(asset_id, "validate", fn)
+
+    # -- Step 3: follow up an adopter that has not answered ---------------------
+    @app.post("/asset/{asset_id}/flow/follow-up")
+    def flow_follow_up(asset_id: str, company_id: str = Form(...), channel: str = Form("email"),
+                       reply_by: str = Form(""), note: str = Form("")):
+        from ..followup import record_follow_up
+        from ..worklist import load_worklist_config
+
+        def fn(session, asset, principal):
+            try:
+                cid = uuid.UUID(company_id)
+            except ValueError:
+                raise ValueError("unknown company")
+            row = record_follow_up(session, asset, company_id=cid, channel=channel, sent_by=principal.name,
+                                   today=date.today(), reply_by=_parse_date(reply_by), note=note,
+                                   cfg=load_worklist_config(f"{cfgs['config_dir']}/worklist.yaml"))
+            return (f"Follow-up to {row.company.name} recorded — reply expected by "
+                    f"{row.reply_by.isoformat()}. It is now the asset's next date.")
         return _run(asset_id, "validate", fn)
 
     # -- renewal ----------------------------------------------------------------

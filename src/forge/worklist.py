@@ -28,6 +28,7 @@ from .config import ConfigError, _read_yaml
 from .db.models import (
     Asset,
     AssetStage,
+    FollowUp,
     InventorTrlCheck,
     NeedValidation,
     ScreeningCheck,
@@ -51,6 +52,8 @@ class WorklistConfig:
     medium_days: int = 30
     stale_days: dict = field(default_factory=dict)
     default_snooze_days: int = 7
+    no_reply_after_days: int = 14
+    reply_window_days: int = 10
 
 
 def load_worklist_config(path: str = "config/worklist.yaml") -> WorklistConfig:
@@ -62,11 +65,15 @@ def load_worklist_config(path: str = "config/worklist.yaml") -> WorklistConfig:
             medium_days=int(risk.get("medium", 30)),
             stale_days={str(k): int(v) for k, v in (data.get("stale_days") or {}).items()},
             default_snooze_days=int(data.get("default_snooze_days", 7)),
+            no_reply_after_days=int((data.get("follow_up") or {}).get("no_reply_after_days", 14)),
+            reply_window_days=int((data.get("follow_up") or {}).get("reply_window_days", 10)),
         )
     except (TypeError, ValueError) as exc:
         raise ConfigError(f"worklist config values must be integers: {exc}") from exc
     if not 0 <= cfg.high_days <= cfg.medium_days:
         raise ConfigError("worklist risk_days: need 0 <= high <= medium")
+    if cfg.no_reply_after_days < 1 or cfg.reply_window_days < 1:
+        raise ConfigError("worklist follow_up: days must be at least 1")
     return cfg
 
 
@@ -119,6 +126,7 @@ def last_activity(session: Session) -> dict[uuid.UUID, date]:
         (NeedValidation.asset_id, NeedValidation.recorded_at),
         (InventorTrlCheck.asset_id, InventorTrlCheck.recorded_at),
         (AssetStage.asset_id, AssetStage.updated_at),
+        (FollowUp.asset_id, FollowUp.sent_at),  # chasing a silent adopter is movement too
     )
     out: dict[uuid.UUID, date] = {}
     for col_id, col_at in sources:

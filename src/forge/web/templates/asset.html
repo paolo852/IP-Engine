@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ asset.title or "asset" }} — FORGE{% endblock %}
 {% block content %}
+{% from "_follow_up.html" import follow_up with context %}
 <p class="kicker" style="margin:0;font-size:13px;color:var(--muted)"><a href="/portfolio">Portfolio</a> / {{ asset.asset_type.value.replace('_', ' ') }}{% if track == 'new_ip' %} · new IP{% endif %}</p>
 <h2 class="page" style="margin:4px 0 4px">{{ asset.title or "(untitled)" }}</h2>
 <p class="muted" style="margin:0 0 16px">
@@ -201,6 +202,12 @@
     </tbody>
   </table>
   {% endif %}
+  {% if silences %}
+  <h3>Waiting for a reply</h3>
+  {% for s in silences %}{{ follow_up(s) }}{% endfor %}
+  {% if follow_up_log %}<details style="margin-top:6px"><summary class="src" style="cursor:pointer">Follow-ups so far ({{ follow_up_log | length }})</summary>
+    <ul class="src" style="margin:4px 0 0 18px;padding:0">{% for f in follow_up_log | reverse %}<li>{{ f.sent_at.strftime('%-d %b') }} · {{ f.company.name }} · {{ FOLLOW_UP_CHANNELS[f.channel] }} by {{ f.sent_by }}{% if f.note %} — “{{ f.note }}”{% endif %} · reply expected by {{ f.reply_by.strftime('%-d %b') }}</li>{% endfor %}</ul></details>{% endif %}
+  {% endif %}
 
   {% if can.validate %}
   <details {{ 'open' if not fits else '' }} style="margin-top:14px">
@@ -382,7 +389,9 @@
             <div class="src">{{ {0: 'public record (CORDIS) · layer 0', 1: 'registered at the university · layer 1', 2: 'reported by a researcher · layer 2'}.get(r.source_layer, 'layer ' ~ r.source_layer) }}{% if r.source_layer == 2 %} · <span class="flag todo">to verify</span>{% endif %}</div></div>{% endfor %}
           {% else %}<span class="muted">no tie with the university</span>{% endif %}</div>
         <div class="c3">{% if lc %}<span class="src">Last contact</span><br><b>{{ lc[0].strftime('%-d %b') if lc[0] else '—' }}</b> · {{ lc[1] }}{% else %}<span class="src">not contacted</span>{% endif %}
-          {% if e.has_contact is not none %}<div class="src">{{ 'contact on file' if e.has_contact else 'no contact on file' }}</div>{% endif %}</div>
+          {% if e.has_contact is not none %}<div class="src">{{ 'contact on file' if e.has_contact else 'no contact on file' }}</div>{% endif %}
+          {% set sil = silences | selectattr('company_id', 'equalto', e.company_id) | first %}
+          {% if sil %}<div style="margin-top:6px">{{ follow_up(sil, compact=true) }}</div>{% endif %}</div>
       </div>
     {% else %}<p class="muted">No adopters named yet{% if stage == 'screen' %} — lists are built in Step 2{% endif %}.</p>{% endfor %}
     <p class="src" style="margin:10px 0 0">A tie says where it comes from (type, source, layer), not an opaque number. A tie is not a need: the need is confirmed in an interview. Contacts stay hidden unless your role permits.</p>

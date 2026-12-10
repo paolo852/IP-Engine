@@ -1175,3 +1175,23 @@ class Snooze(Base):
     until: Mapped[date] = mapped_column(Date, nullable=False)
     fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class FollowUp(Base):
+    """A follow-up sent to an adopter that has not answered (Step 3): who chased,
+    when, and by when a reply is expected. Company-level only — no personal data;
+    the person contacted stays in the restricted contact register. Answered when
+    a newer fit record for that company exists; it never changes the fit record."""
+
+    __tablename__ = "follow_up"
+    __table_args__ = (Index("ix_follow_up_asset_company", "asset_id", "company_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    asset_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("asset.id", ondelete="CASCADE"), nullable=False)
+    company_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("company.id", ondelete="CASCADE"), nullable=False)
+    channel: Mapped[str] = mapped_column(String(32), nullable=False)  # email | phone | meeting | other
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    reply_by: Mapped[date] = mapped_column(Date, nullable=False)
+    sent_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    company: Mapped[Company] = relationship()

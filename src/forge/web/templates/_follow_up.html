@@ -1,0 +1,28 @@
+{# One adopter that has not answered: how long, the chase so far, and the "Follow up" button. #}
+{% macro follow_up(s, compact=false) %}
+<div class="silence">
+  <span class="badge {{ 'overdue' if s.due else ('scheduled' if s.pending else 'low') }}" style="min-width:0">
+    {%- if s.pending and s.pending.reply_by < today %}reply overdue since {{ s.pending.reply_by.strftime('%-d %b') }}
+    {%- elif s.pending %}reply expected by {{ s.pending.reply_by.strftime('%-d %b') }}
+    {%- else %}no reply{% if s.days is not none %} · {{ s.days }} d{% endif %}{% endif %}</span>
+  {% if not compact %}<span class="who-s"><b>{{ s.company_name }}</b>{% if s.follow_ups %} <span class="src">· followed up {{ s.follow_ups }}×, last {{ s.last_contact.strftime('%-d %b') if s.last_contact else '' }}</span>{% endif %}</span>{% endif %}
+  {% if can.validate %}
+  <details class="inl">
+    <summary class="{{ '' if s.due else 'ghost' }}" style="border:1px solid {{ 'var(--ink)' if s.due else 'var(--line2)' }};border-radius:8px;padding:5px 11px;font-size:13px;{{ 'background:var(--ink);color:#fff' if s.due else 'background:#fff;color:var(--text2)' }}">Follow up</summary>
+    <div class="pop" style="width:300px">
+      <form method="post" action="/asset/{{ asset.id }}/flow/follow-up">
+        <input type="hidden" name="company_id" value="{{ s.company_id }}">
+        <label for="ch-{{ s.company_id }}{{ 'c' if compact }}">How</label>
+        <select id="ch-{{ s.company_id }}{{ 'c' if compact }}" name="channel" style="width:100%">{% for k, v in FOLLOW_UP_CHANNELS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+        <label for="rb-{{ s.company_id }}{{ 'c' if compact }}" style="margin-top:8px">Expect a reply by</label>
+        <input id="rb-{{ s.company_id }}{{ 'c' if compact }}" type="date" name="reply_by" value="{{ follow_up_default }}" min="{{ follow_up_min }}" style="width:100%">
+        <label for="fn-{{ s.company_id }}{{ 'c' if compact }}" style="margin-top:8px">Note <span class="hint" style="font-weight:400">(optional — no personal data)</span></label>
+        <input id="fn-{{ s.company_id }}{{ 'c' if compact }}" type="text" name="note" placeholder="e.g. resent the one-page summary" style="width:100%">
+        <div class="row"><button type="submit" class="btn-sm">Record follow-up</button></div>
+        <p class="src" style="margin:8px 0 0">FORGE records the follow-up and its date; it sends nothing. Who you contacted stays in the restricted contact register.</p>
+      </form>
+    </div>
+  </details>
+  {% endif %}
+</div>
+{% endmacro %}

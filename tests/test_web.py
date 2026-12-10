@@ -771,3 +771,28 @@ def test_partner_submission_waits_in_triage(session):
     n = create_need(session, title="Cool edge cabinets", problem="fans fail in dust", source="partner_channel",
                     entered_by="partner")
     assert n.status == "draft"
+
+
+def test_follow_up_button_over_http(client, seeded, monkeypatch):
+    import re
+
+    from forge.db.models import FollowUp
+
+    enz = _asset(seeded, "Enzymatic")
+    page = client.get(f"/asset/{enz.id}").text
+    assert "Waiting for a reply" in page and ">Follow up</summary>" in page and "no reply · " in page
+    cid = re.search(r'action="/asset/[^/]+/flow/follow-up">\s*<input type="hidden" name="company_id" value="([^"]+)"',
+                    page).group(1)
+    monkeypatch.setenv("FORGE_ROLE", "viewer")
+    assert client.post(f"/asset/{enz.id}/flow/follow-up", data={"company_id": cid}).status_code == 403
+    monkeypatch.setenv("FORGE_ROLE", "analyst")
+    r = client.post(f"/asset/{enz.id}/flow/follow-up", data={"company_id": cid, "channel": "email",
+                                                              "note": "resent summary"})
+    assert "Follow-up to EcoMonomer Chemicals BV recorded" in r.text and "reply expected by" in r.text
+    assert "Follow-ups so far (1)" in r.text and "followed up" in r.text
+    assert seeded.query(FollowUp).count() == 1
+    bad = client.post(f"/asset/{enz.id}/flow/follow-up", data={"company_id": "nope"})
+    assert "unknown company" in bad.text
+    # the portfolio shows the date and the asset is no longer stuck
+    row = client.get("/portfolio?q=Enzymatic").text
+    assert "scheduled ·" in row and "stuck 35 d" not in row
