@@ -77,3 +77,23 @@ def test_no_graph_means_no_hypotheses(session):
     session.commit()
     run_matching(session, asset, cfg=CFG)  # empty graph
     assert get_need_hypotheses(session, asset.id) == []
+
+
+def test_tacit_tie_hypothesis_is_grounded_to_the_stored_relationship(session):
+    # A layer-2 (tacit) tie has no public source_ref; the hypothesis must still
+    # carry a pointer — to the stored relationship record — and pass the audit.
+    from forge.db.models import RelationshipType
+    from forge.graph import add_relationship, resolve_company
+    from forge.output.audit import audit_asset
+
+    asset = save_asset(session, synthetic_patent_bundle())
+    save_profile(session, asset, _photonics_profile())
+    company, _ = resolve_company(session, name="Photonics Friends Ltd")
+    rel, _ = add_relationship(session, company, type=RelationshipType.other,
+                              source_layer=2, topic="researcher knows them", source_ref=None)
+    session.commit()
+
+    run_matching(session, asset, cfg=CFG)
+    [h] = get_need_hypotheses(session, asset.id)
+    assert any(e.get("ref", "") and str(rel.id) in e["ref"] for e in h.evidence)
+    assert audit_asset(session, asset.id).ok

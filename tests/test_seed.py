@@ -79,3 +79,65 @@ def test_seed_demo_respects_governance_policy(session):
     report = seed_demo(session, policy=gov, as_of=AS_OF)
     assert report.created == len(synthetic_demo_bundles())
     assert report.errors == []
+
+
+# -- the demo populates the whole need-matching chain -------------------------
+def _routes(session):
+    from forge.config import load_trl_config
+    from forge.db.models import Asset
+    from forge.routing import compute_routing
+
+    trl = load_trl_config("config/trl.yaml")
+    return {
+        a.title.split()[0]: compute_routing(session, a.id, trl_cfg=trl)
+        for a in session.query(Asset).all()
+    }
+
+
+def test_seed_demo_shows_every_routing_state(session):
+    from forge.db.models import RouteType
+
+    seed_demo(session, as_of=date(2026, 12, 10))
+    routes = _routes(session)
+    assert routes["Low-power"].suggested_route is RouteType.venture   # customer + high TRL
+    assert routes["Solid-state"].suggested_route is RouteType.option  # producer + low TRL
+    assert routes["Enzymatic"].suggested_route is RouteType.park      # denied / no response
+    assert routes["Soil-moisture"].status.value == "pending"           # nothing recorded
+
+
+def test_seed_demo_builds_dual_track_lists_and_passes_the_audit(session):
+    from forge.db.models import Asset
+    from forge.matching import build_company_lists
+    from forge.output.audit import audit_store
+
+    seed_demo(session, as_of=date(2026, 12, 10))
+    photonic = session.query(Asset).filter(Asset.title.like("Low-power%")).one()
+    lists = build_company_lists(session, photonic.id)
+    assert [e.name for e in lists.customer] == ["Nordic Hyperscale Data AB"]
+    assert [e.name for e in lists.producer] == ["Lumen Optics GmbH"]
+    # every claim of the demo — incl. hypotheses from a tacit tie — is grounded
+    store = audit_store(session)
+    assert store.ok, store.violations()
+
+
+def test_seed_demo_chain_is_idempotent_and_freezes_a_baseline(session):
+    from forge.db.models import DiagnosisSnapshot, NeedHypothesis, NeedValidation
+
+    seed_demo(session, as_of=date(2026, 12, 10))
+    counts = (session.query(NeedHypothesis).count(), session.query(NeedValidation).count(),
+              session.query(DiagnosisSnapshot).count())
+    seed_demo(session, as_of=date(2026, 12, 10))
+    assert counts == (session.query(NeedHypothesis).count(), session.query(NeedValidation).count(),
+                      session.query(DiagnosisSnapshot).count())
+    assert counts[2] == 4  # one diagnosis baseline per demo asset
+
+
+def test_reset_demo_rebuilds_cleanly(session):
+    from forge.db.models import Asset, Company
+    from forge.seed import reset_demo
+
+    seed_demo(session, as_of=date(2026, 12, 10))
+    assert reset_demo(session) == 4
+    assert session.query(Asset).count() == 0 and session.query(Company).count() == 0
+    seed_demo(session, as_of=date(2026, 12, 10))
+    assert session.query(Asset).count() == 4

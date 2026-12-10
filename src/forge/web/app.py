@@ -110,6 +110,10 @@ def create_app(
         session = session_factory()
         try:
             rows = dashboard(session)
+            from ..routing import compute_routing
+
+            # The route shown is the two-axis suggestion (read-only, in memory).
+            routes = {r.asset_id: compute_routing(session, r.asset_id, trl_cfg=trl_cfg) for r in rows}
         finally:
             session.close()
         return _TEMPLATES.TemplateResponse(
@@ -117,6 +121,7 @@ def create_app(
             "index.html",
             {
                 "rows": rows,
+                "routes": routes,
                 "principal": principal,
                 "mode": gov.mode,
                 "min_coverage": min_coverage,

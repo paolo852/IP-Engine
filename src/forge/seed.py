@@ -82,6 +82,13 @@ class OfflineProfilingProvider:
     """
 
     model = "offline-profiler-v1"
+    curated_model = "offline-demo-curated-v1"
+
+    def __init__(self, curated: dict | None = None) -> None:
+        # title -> {"technology_summary": str, "applications": [...]}: hand-written
+        # demo markets standing in for what the LLM would produce (labelled as such
+        # in the UI). Quotes stay verbatim spans of the asset, so grounding holds.
+        self.curated = curated or {}
 
     def complete(self, system, user, *, json_schema=None, max_tokens=None) -> LLMResponse:
         fields = _parse_source_blob(user)
@@ -101,6 +108,16 @@ class OfflineProfilingProvider:
         app_quote = title or problem_quote
 
         terms = _keywords(f"{title} {abstract}")
+        curated = self.curated.get(title)
+        if curated:
+            payload = {
+                "technology_summary": curated["technology_summary"],
+                "problem": {"value": problem_quote, "quote": problem_quote},
+                "solution": {"value": solution_quote, "quote": solution_quote},
+                "applications": [dict(app, quote=title) for app in curated["applications"]],
+                "query_terms": terms,
+            }
+            return LLMResponse(text=json.dumps(payload), model=self.curated_model)
         payload = {
             "technology_summary": title,
             "problem": {"value": problem_quote, "quote": problem_quote},
@@ -127,6 +144,8 @@ class _Spec:
     legal_status: str
     key_dates: dict
     fee_status: str
+    classification_codes: list | None = None
+    co_owners: list | None = None
 
 
 _DEMO_SPECS: list[_Spec] = [
@@ -150,6 +169,7 @@ _DEMO_SPECS: list[_Spec] = [
         key_dates={"priority_date": "2017-03-04", "filing_date": "2018-03-01",
                    "grant_date": "2021-06-21"},
         fee_status="lapsing",
+        classification_codes=["G02B 6/12", "H04B 10/80"],
     ),
     _Spec(
         locator="synthetic://demo/patent/EP-FAKE-1002",
@@ -170,6 +190,7 @@ _DEMO_SPECS: list[_Spec] = [
         key_dates={"priority_date": "2016-09-10", "filing_date": "2017-09-01",
                    "grant_date": "2020-11-12"},
         fee_status="lapsed",
+        classification_codes=["H01M 10/0562"],
     ),
     _Spec(
         locator="synthetic://demo/patent/EP-FAKE-1003",
@@ -189,6 +210,7 @@ _DEMO_SPECS: list[_Spec] = [
         legal_status="pending",
         key_dates={"priority_date": "2021-05-20", "filing_date": "2022-05-18"},
         fee_status="active",
+        classification_codes=["A01G 25/16"],
     ),
     _Spec(
         locator="synthetic://demo/patent/EP-FAKE-1004",
@@ -209,8 +231,92 @@ _DEMO_SPECS: list[_Spec] = [
         key_dates={"priority_date": "2015-01-15", "filing_date": "2016-01-12",
                    "grant_date": "2019-04-09"},
         fee_status="lapsing",
+        classification_codes=["C08J 11/10"],
+        co_owners=["Synthetic University"],
     ),
 ]
+
+
+# Hand-written candidate markets for the demo assets — what the LLM application
+# decomposition would produce. Shown in the UI as a curated synthetic stand-in.
+_DEMO_MARKETS: dict = {
+    "Low-power photonic interconnect for edge AI accelerators": {
+        "technology_summary": "Micro-ring modulator photonic interconnect",
+        "applications": [{
+            "value": "Energy-efficient data centre interconnect",
+            "end_customer": "hyperscale data centre operators",
+            "use_case": "cutting rack power in AI clusters",
+            "industry_terms": ["co-packaged optics", "optical transceivers", "silicon photonics"],
+        }],
+    },
+    "Solid-state electrolyte for long-life grid storage batteries": {
+        "technology_summary": "Sulfide solid-state electrolyte",
+        "applications": [{
+            "value": "Long-duration grid energy storage",
+            "end_customer": "electricity grid operators and utilities",
+            "use_case": "balancing renewable generation",
+            "industry_terms": ["battery cell manufacturing", "solid-state batteries", "electrolyte materials"],
+        }],
+    },
+    "Soil-moisture sensing network for precision irrigation": {
+        "technology_summary": "Capacitive soil-moisture probe network",
+        "applications": [{
+            "value": "Water-saving irrigation for arid farms",
+            "end_customer": "farm cooperatives",
+            "use_case": "scheduling irrigation to cut water consumption",
+            "industry_terms": ["agritech sensors", "precision agriculture", "IoT sensing"],
+        }],
+    },
+    "Enzymatic process for depolymerising mixed plastic waste": {
+        "technology_summary": "Engineered hydrolase depolymerisation",
+        "applications": [{
+            "value": "Recycled monomers for food-grade packaging",
+            "end_customer": "packaging converters",
+            "use_case": "meeting recycled-content targets",
+            "industry_terms": ["chemical recycling", "enzymatic recycling", "monomer recovery"],
+        }],
+    },
+}
+
+# A SYNTHETIC relationship graph (rule 6 / brief §9: invented companies and ties,
+# never real contact data). source_ref is honest about being synthetic.
+_DEMO_GRAPH: list[dict] = [
+    {"name": "Lumen Optics GmbH", "country": "DE", "sector": "optical transceivers",
+     "type": "collaborative_project", "layer": 0, "topic": "PHOTONET-SYN", "ref": "synthetic:project:DEMO-01"},
+    {"name": "Nordic Hyperscale Data AB", "country": "SE", "sector": "hyperscale data centre",
+     "type": "research_contract", "layer": 1, "topic": "RACKPOWER-SYN", "ref": "synthetic:contract:DEMO-02"},
+    {"name": "Voltara Cells S.p.A.", "country": "IT", "sector": "battery cell manufacturing",
+     "type": "collaborative_project", "layer": 0, "topic": "GRIDSTORE-SYN", "ref": "synthetic:project:DEMO-03"},
+    {"name": "Alpine Grid Utilities AG", "country": "AT", "sector": "electricity grid utilities",
+     "type": "collaborative_project", "layer": 0, "topic": "GRIDSTORE-SYN", "ref": "synthetic:project:DEMO-03"},
+    {"name": "AgriSense Devices Ltd", "country": "IE", "sector": "agritech sensors",
+     "type": "industrial_phd", "layer": 1, "topic": "SOILNET-SYN", "ref": "synthetic:contract:DEMO-04"},
+    {"name": "Po Valley Farm Cooperative", "country": "IT", "sector": "farm cooperatives",
+     "type": "other", "layer": 2, "topic": "researcher knows the cooperative", "ref": None},
+    {"name": "EcoMonomer Chemicals BV", "country": "NL", "sector": "chemical recycling",
+     "type": "collaborative_project", "layer": 0, "topic": "ENZYCYCLE-SYN", "ref": "synthetic:project:DEMO-05"},
+    {"name": "PackRight Packaging SA", "country": "FR", "sector": "packaging converters",
+     "type": "collaborative_project", "layer": 0, "topic": "ENZYCYCLE-SYN", "ref": "synthetic:project:DEMO-05"},
+]
+
+# Synthetic human validations, chosen so the demo shows every routing state:
+# venture (customer + high TRL), option (producer + low TRL), park (denied/no
+# response), and pending (nothing recorded yet).
+_DEMO_VALIDATIONS: dict = {
+    "Low-power photonic interconnect for edge AI accelerators": {
+        "trl": "6-9",
+        "needs": [("Nordic Hyperscale Data AB", "customer", "need_confirmed")],
+    },
+    "Solid-state electrolyte for long-life grid storage batteries": {
+        "trl": "2-4",
+        "needs": [("Voltara Cells S.p.A.", "producer", "need_confirmed")],
+    },
+    "Enzymatic process for depolymerising mixed plastic waste": {
+        "trl": "6-9",
+        "needs": [("PackRight Packaging SA", "customer", "need_denied"),
+                  ("EcoMonomer Chemicals BV", "producer", "no_response")],
+    },
+}
 
 
 def synthetic_demo_bundles() -> list[AssetBundle]:
@@ -235,11 +341,10 @@ def synthetic_demo_bundles() -> list[AssetBundle]:
             key_dates=spec.key_dates,
             fee_status=spec.fee_status,
             encumbrances="none recorded",
+            classification_codes=spec.classification_codes,
+            co_owners=spec.co_owners,
         )
-        fields = [
-            "title", "abstract", "claims_or_description", "inventors", "owners",
-            "legal_status", "key_dates", "fee_status", "encumbrances",
-        ]
+        fields = asset.populated_groundable_fields()
         provenance = [
             ProvenanceEntry(field_name=f, source=src, note="synthetic demo")
             for f in fields
@@ -358,7 +463,7 @@ def seed_demo(
         s2_client, s1_client = build_stream_clients()
         pipe = Pipeline(
             config,
-            OfflineProfilingProvider(),
+            OfflineProfilingProvider(curated=_DEMO_MARKETS),
             s2_client=s2_client,
             s1_client=s1_client,
         )
@@ -368,4 +473,109 @@ def seed_demo(
                 scored += 1
             errors.extend(f"{r.asset_id}: {e}" for e in r.errors)
 
+    try:
+        _seed_need_matching(session)
+    except Exception as exc:  # noqa: BLE001 - the demo still works without it
+        session.rollback()
+        errors.append(f"need-matching demo: {exc}")
+
     return SeedReport(created=created, skipped=skipped, scored=scored, errors=errors)
+
+
+def _demo_assets(session: Session) -> dict:
+    """Demo assets present in the store, keyed by title."""
+    demo_locators = [b.provenance[0].source.locator for b in synthetic_demo_bundles()]
+    ids = session.execute(
+        select(FieldProvenance.asset_id)
+        .join(Source, FieldProvenance.source_id == Source.id)
+        .where(Source.locator.in_(demo_locators))
+        .distinct()
+    ).scalars()
+    out = {}
+    for aid in ids:
+        asset = get_asset(session, aid)
+        if asset is not None:
+            out[asset.title] = asset
+    return out
+
+
+def _seed_need_matching(session: Session) -> None:
+    """Populate the rest of the chain on the demo assets (idempotent): synthetic
+    graph -> need hypotheses -> sample validations + inventor TRL -> a frozen
+    diagnosis baseline. Each step is skipped where it already exists."""
+    from .config import load_diagnosis_config, load_dormancy_config, load_needs_config, load_trl_config
+    from .db.models import (
+        DiagnosisSnapshot,
+        InventorTrlCheck,
+        NeedOutcome,
+        NeedValidation,
+        RelationshipType,
+        Track,
+    )
+    from .diagnosis_validation import snapshot_diagnosis
+    from .graph import add_relationship, resolve_company
+    from .matching import get_need_hypotheses, run_matching
+    from .validation import record_need_validation, record_trl_check
+
+    companies = {}
+    for row in _DEMO_GRAPH:
+        company, _ = resolve_company(
+            session, name=row["name"], country=row["country"], sector=row["sector"]
+        )
+        add_relationship(
+            session, company, type=RelationshipType[row["type"]], source_layer=row["layer"],
+            topic=row["topic"], source_ref=row["ref"],
+        )
+        companies[row["name"]] = company
+    session.commit()
+
+    assets = _demo_assets(session)
+    needs_cfg = load_needs_config("config/needs.yaml")
+    for asset in assets.values():
+        if not get_need_hypotheses(session, asset.id):
+            run_matching(session, asset, cfg=needs_cfg)
+
+    for title, spec in _DEMO_VALIDATIONS.items():
+        asset = assets.get(title)
+        if asset is None:
+            continue
+        has_trl = session.query(InventorTrlCheck).filter_by(asset_id=asset.id).first()
+        if not has_trl:
+            record_trl_check(session, asset, trl_band=spec["trl"], recorded_by="demo inventor",
+                             evidence={"prototype": spec["trl"] == "6-9"})
+        for name, track, outcome in spec["needs"]:
+            company = companies[name]
+            exists = session.query(NeedValidation).filter_by(
+                asset_id=asset.id, company_id=company.id, track=Track[track]
+            ).first()
+            if not exists:
+                record_need_validation(
+                    session, asset, company_id=company.id, track=Track[track],
+                    outcome=NeedOutcome[outcome], validated_by="demo analyst",
+                    note="synthetic demo validation",
+                )
+
+    cfgs = dict(
+        cfg=load_diagnosis_config("config/diagnosis.yaml"),
+        trl_cfg=load_trl_config("config/trl.yaml"),
+        dormancy_cfg=load_dormancy_config("config/dormancy.yaml"),
+    )
+    for asset in assets.values():
+        if not session.query(DiagnosisSnapshot).filter_by(asset_id=asset.id).first():
+            snapshot_diagnosis(session, asset, trigger="manual", **cfgs)
+
+
+def reset_demo(session: Session) -> int:
+    """Delete the synthetic demo assets (and everything derived from them) plus the
+    synthetic demo graph, so `forge seed` can rebuild the current demo cleanly."""
+    from .db.models import Company
+    from .repository import delete_asset
+
+    removed = 0
+    for asset in _demo_assets(session).values():
+        removed += int(delete_asset(session, asset.id))
+    names = [row["name"] for row in _DEMO_GRAPH]
+    for company in session.query(Company).filter(Company.name.in_(names)):
+        session.delete(company)
+    session.commit()
+    return removed

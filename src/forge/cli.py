@@ -520,8 +520,10 @@ def cmd_outcome(args, session: Session) -> int:
 
 
 def cmd_seed(args, session: Session) -> int:
-    from .seed import seed_demo
+    from .seed import reset_demo, seed_demo
 
+    if args.reset:
+        print(f"removed {reset_demo(session)} demo asset(s) and the demo graph")
     report = seed_demo(session, policy=args.gov)
     print(report.summary())
     for err in report.errors:
@@ -676,7 +678,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("cluster", help="cluster profiled assets by sector").set_defaults(func=cmd_cluster)
     sub.add_parser("dashboard", help="print the ranked committee dashboard").set_defaults(func=cmd_dashboard)
-    sub.add_parser("seed", help="load synthetic demo assets and score them offline").set_defaults(func=cmd_seed)
+    p = sub.add_parser("seed", help="load synthetic demo assets and score them offline")
+    p.add_argument("--reset", action="store_true",
+                   help="delete the demo assets + demo graph first, then rebuild the current demo")
+    p.set_defaults(func=cmd_seed)
 
     p = sub.add_parser("serve", help="run the demo web UI")
     # Defaults come from the environment so a container can just run `forge serve`.

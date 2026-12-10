@@ -12,7 +12,8 @@
   {% endif %}
 </div>
 <p class="muted" style="margin:0 0 18px">
-  Assets ranked by ventureability. The engine ranks and evidences; humans decide.
+  Assets ranked by ventureability. The <em>route</em> is not the score: it is the crossing of the
+  company's need validation and the inventor's TRL — pending until both exist. The engine ranks and evidences; humans decide.
 </p>
 
 {% if not rows %}
@@ -23,7 +24,7 @@
 {% else %}
 <table>
   <thead>
-    <tr><th>Score</th><th>Routing</th><th>Asset</th><th>Decision</th><th>Outcome</th></tr>
+    <tr><th>Score</th><th title="the streams' reading of the market signals — NOT the route">Market signal</th><th title="need × TRL: crossing of the company and inventor validations">Route (need × TRL)</th><th>Asset</th><th>Decision</th><th>Outcome</th></tr>
   </thead>
   <tbody>
     {% for r in rows %}
@@ -34,6 +35,11 @@
         {% if review %}<span class="pill watch" title="evidence-poor — provisional">review</span>
         {% elif r.engine_routing %}<span class="pill {{ r.engine_routing }}">{{ r.engine_routing }}</span>
         {% else %}<span class="muted">—</span>{% endif %}
+      </td>
+      <td>
+        {% set rt = routes.get(r.asset_id) %}
+        {% if rt and rt.suggested_route %}<span class="pill" title="{{ rt.rationale }}">→ {{ rt.suggested_route.value }}</span>
+        {% else %}<span class="muted" title="{{ rt.rationale if rt else '' }}">⏳ pending</span>{% endif %}
       </td>
       <td><a class="asset" href="/asset/{{ r.asset_id }}">{{ r.title or "(untitled)" }}</a></td>
       <td>{% if r.decision %}<span class="pill {{ r.decision }}">{{ r.decision }}</span>{% else %}<span class="muted">pending</span>{% endif %}</td>

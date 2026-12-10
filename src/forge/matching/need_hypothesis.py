@@ -109,6 +109,17 @@ class NeedHypothesisDraft:
     model: str = MODEL
 
 
+def _tie_ref(rel) -> str | None:
+    """The grounding pointer for a graph tie. Public/registered ties point at their
+    origin (e.g. a CORDIS project); a TACIT tie (layer 2, entered by a researcher)
+    has no public origin, so it points at the stored relationship record itself."""
+    if rel.source_ref:
+        return rel.source_ref
+    if getattr(rel, "id", None) is not None:
+        return f"relationship:{rel.id} (layer {rel.source_layer}, tacit)"
+    return None
+
+
 def _best_application(applications: list[dict], shared: set[str], *, producer: bool) -> dict | None:
     """The candidate application whose framing overlaps the shared terms most."""
     best, best_n = None, -1
@@ -169,7 +180,7 @@ def generate(
         )
         ties = sorted({rel.type.value for rel in company.relationships})
         evidence = [
-            {"kind": "graph", "ref": rel.source_ref, "detail": f"{rel.type.value}: {rel.topic}"}
+            {"kind": "graph", "ref": _tie_ref(rel), "detail": f"{rel.type.value}: {rel.topic}"}
             for rel in company.relationships
         ]
         evidence.append(

@@ -407,7 +407,8 @@ def _seed_matching(session):
 def test_asset_detail_routing_pending_without_validations(client, seeded):
     from forge.db.models import Asset
 
-    asset = seeded.query(Asset).filter(Asset.title.like("Low-power photonic%")).one()
+    # the demo leaves the soil-moisture asset without validations on purpose
+    asset = seeded.query(Asset).filter(Asset.title.like("Soil-moisture%")).one()
     detail = client.get(f"/asset/{asset.id}").text
     assert "Routing suggestion" in detail
     assert "Routing pending" in detail  # neither validation exists yet
@@ -428,7 +429,7 @@ def test_asset_detail_shows_need_matching_and_ready_routing(client, session):
 def test_asset_detail_shows_dormancy_diagnosis(client, seeded):
     from forge.db.models import Asset
 
-    asset = seeded.query(Asset).filter(Asset.title.like("Low-power photonic%")).one()
+    asset = seeded.query(Asset).filter(Asset.title.like("Soil-moisture%")).one()
     detail = client.get(f"/asset/{asset.id}").text
     assert "Why is it dormant?" in detail
     assert "Therapy (suggestion)" in detail or "To resolve" in detail
@@ -453,9 +454,15 @@ def test_web_decision_freezes_diagnosis_and_page_shows_validation(client, seeded
                     follow_redirects=False)
     assert r.status_code == 303
     seeded.expire_all()
-    snaps = seeded.query(DiagnosisSnapshot).filter_by(asset_id=asset.id).all()
-    assert len(snaps) == 1 and snaps[0].trigger == "decision"
+    snaps = seeded.query(DiagnosisSnapshot).filter_by(asset_id=asset.id, trigger="decision").all()
+    assert len(snaps) == 1
 
     page = client.get("/diagnosis").text
     assert "Are the diagnosis rules right?" in page
     assert "not independent" in page
+
+
+def test_dashboard_route_column_is_the_two_axis_route_not_the_score(client, seeded):
+    home = client.get("/").text
+    assert "Route (need × TRL)" in home and "Market signal" in home
+    assert "→ venture" in home and "→ park" in home and "pending" in home

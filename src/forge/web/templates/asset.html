@@ -8,7 +8,13 @@
   {{ asset.legal_status or "unknown" }}
 </p>
 {% if note %}<div class="banner" style="background:#ecfdf5;border-color:#a7f3d0;color:#065f46;margin-bottom:16px">{{ note }}</div>{% endif %}
-{% if profile and profile.model.startswith('offline') %}
+{% if profile and 'curated' in profile.model %}
+<div class="banner" style="margin-bottom:16px">
+  <strong>Synthetic demo.</strong> The candidate markets below were <em>hand-written</em> to show
+  what the LLM application decomposition produces (no LLM key used); companies, ties and
+  validations are invented. Quotes are still verbatim spans of the asset's own text.
+</div>
+{% elif profile and profile.model.startswith('offline') %}
 <div class="banner" style="margin-bottom:16px">
   Profiled with the <strong>offline</strong> placeholder (no LLM key set): problem/
   solution/applications are copied verbatim from the text, <em>not</em> reframed.
@@ -95,7 +101,7 @@
         {% if score.ventureability is not none %}{{ "%.2f"|format(score.ventureability) }}{% else %}indeterminate{% endif %}
       </span>
       <span class="muted">coverage {{ "%.0f"|format(score.coverage * 100) }}%</span>
-      {% if score.routing %}<span class="pill {{ score.routing }}">{{ score.routing }}</span>{% endif %}
+      {% if score.routing %}<span class="muted" title="the streams' corroboration reading — not the route (see Routing suggestion)">market signal:</span> <span class="pill {{ score.routing }}">{{ score.routing }}</span>{% endif %}
     </p>
     {% for d in score.dimensions %}
     <div class="dim">
