@@ -442,3 +442,20 @@ def test_portfolio_diagnosis_page(client, seeded):
     assert "Why is the portfolio dormant?" in page.text
     assert "Fragmented ownership" in page.text
     assert "Why dormant?" in client.get("/").text  # linked from the dashboard
+
+
+def test_web_decision_freezes_diagnosis_and_page_shows_validation(client, seeded):
+    from forge.db.models import Asset, DiagnosisSnapshot
+
+    asset = seeded.query(Asset).filter(Asset.title.like("Low-power photonic%")).one()
+    r = client.post(f"/asset/{asset.id}/decide",
+                    data={"decision": "park", "decided_by": "committee", "rationale": ""},
+                    follow_redirects=False)
+    assert r.status_code == 303
+    seeded.expire_all()
+    snaps = seeded.query(DiagnosisSnapshot).filter_by(asset_id=asset.id).all()
+    assert len(snaps) == 1 and snaps[0].trigger == "decision"
+
+    page = client.get("/diagnosis").text
+    assert "Are the diagnosis rules right?" in page
+    assert "not independent" in page

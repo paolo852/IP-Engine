@@ -48,6 +48,7 @@ COMMAND_PERMISSIONS = {
     "trl-form": "view_graph",
     "route": "run_pipeline",
     "diagnose": "view",
+    "validate-diagnosis": "recalibrate",
     "dormancy": "view",
     "pipeline": "run_pipeline",
     "cluster": "view",
@@ -273,6 +274,19 @@ def cmd_diagnose(args, session: Session) -> int:
     from .repository import get_asset
 
     cfgs = _diagnosis_configs()
+    if args.snapshot:
+        from .diagnosis_validation import snapshot_diagnosis
+
+        targets = (
+            [get_asset(session, uuid.UUID(args.asset_id))]
+            if args.asset_id
+            else list(session.execute(select(Asset)).scalars())
+        )
+        targets = [a for a in targets if a is not None]
+        for a in targets:
+            snapshot_diagnosis(session, a, trigger="manual", **cfgs)
+        print(f"froze the current diagnosis of {len(targets)} asset(s) (baseline for validation)")
+        return 0
     if args.asset_id is None:
         pf = portfolio_diagnosis(session, **cfgs)
         if pf.asset_count == 0:
@@ -300,6 +314,25 @@ def cmd_diagnose(args, session: Session) -> int:
             print(f"        therapy (suggestion): {f.remedy}")
         if f.question:
             print(f"        to resolve: {f.question}")
+    return 0
+
+
+def cmd_validate_diagnosis(args, session: Session) -> int:
+    from .config import load_recalibration_config
+    from .diagnosis_validation import validate_diagnoses
+
+    result = validate_diagnoses(
+        session,
+        recal_cfg=load_recalibration_config("config/recalibration.yaml"),
+        diagnosis_cfg=_diagnosis_configs()["cfg"],
+    )
+    print(result.summary())
+    print(f"{'rule':<42} {'ind bad/good':>12} {'clear bad/good':>15} {'lift':>6}  verdict")
+    for r in result.rules:
+        lift = f"{r.lift:+.2f}" if r.lift is not None else "  -  "
+        print(f"{r.label:<42} {r.indicated_bad:>5}/{r.indicated_good:<6} "
+              f"{r.clear_bad:>7}/{r.clear_good:<7} {lift:>6}  {r.verdict}")
+    print(f"note: {result.caveat}")
     return 0
 
 
@@ -455,8 +488,21 @@ def cmd_decide(args, session: Session) -> int:
         session, asset, decision=DecisionType[args.decision],
         decided_by=args.by, rationale=args.rationale,
     )
+    _freeze_diagnosis(session, asset)
     print(f"recorded decision {args.decision} for {asset.title or asset.id}")
     return 0
+
+
+def _freeze_diagnosis(session: Session, asset) -> None:
+    """Snapshot the diagnosis that informed a decision (best-effort: a failure
+    here must never lose the decision itself)."""
+    from .diagnosis_validation import snapshot_diagnosis
+
+    try:
+        snapshot_diagnosis(session, asset, trigger="decision", **_diagnosis_configs())
+    except Exception as exc:  # noqa: BLE001
+        session.rollback()
+        print(f"warning: diagnosis snapshot not saved: {exc}", file=sys.stderr)
 
 
 def cmd_outcome(args, session: Session) -> int:
@@ -597,7 +643,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("diagnose", help="why is an asset dormant? (omit id for the portfolio view)")
     p.add_argument("asset_id", nargs="?", default=None)
+    p.add_argument("--snapshot", action="store_true",
+                   help="freeze the current diagnosis (baseline for validation)")
     p.set_defaults(func=cmd_diagnose)
+
+    sub.add_parser(
+        "validate-diagnosis",
+        help="test each diagnosis rule against realised outcomes (proposes only)",
+    ).set_defaults(func=cmd_validate_diagnosis)
 
     p = sub.add_parser("route", help="compute the two-axis routing suggestion (need x TRL)")
     p.add_argument("asset_id")

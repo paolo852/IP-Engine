@@ -47,4 +47,33 @@
   </table>
 </div>
 {% endif %}
+
+{% if validation %}
+<div class="card">
+  <h2>Are the diagnosis rules right?
+    <span class="muted" style="font-weight:400;font-size:12px">(validated against realised outcomes — proposes only, humans decide)</span>
+  </h2>
+  <p class="muted" style="margin:0 0 8px">
+    {{ validation.evaluable }} asset(s) with a terminal outcome and a diagnosis frozen <em>before</em> it;
+    {{ validation.not_evaluable }} with an outcome but no prior snapshot (not evaluable — snapshots are
+    taken when the committee decides, or with <code>forge diagnose --snapshot</code>).
+  </p>
+  <table>
+    <thead><tr><th>Rule</th><th>Indicated: bad / good</th><th>Clear: bad / good</th><th>Lift</th><th>Verdict</th></tr></thead>
+    <tbody>
+      {% for r in validation.rules %}
+      <tr>
+        <td>{{ r.label }}</td>
+        <td>{{ r.indicated_bad }} / {{ r.indicated_good }}</td>
+        <td>{{ r.clear_bad }} / {{ r.clear_good }}</td>
+        <td class="score">{% if r.lift is not none %}{{ "%+.2f"|format(r.lift) }}{% else %}—{% endif %}</td>
+        <td><span class="pill {{ 'sprint' if r.verdict == 'predictive' else ('reject' if r.verdict in ('inverse', 'not_predictive') else 'watch') }}">{{ r.verdict }}</span>
+          <div class="src">{{ r.note }}</div></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="src">Lift = share of bad outcomes when the barrier was indicated minus when it was clear. {{ validation.caveat }}</p>
+</div>
+{% endif %}
 {% endblock %}

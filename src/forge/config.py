@@ -336,6 +336,9 @@ class RecalibrationConfig:
     bad_outcomes: tuple
     min_sample: int
     min_separation: float
+    # Diagnosis-rule validation (see diagnosis_validation in recalibration.yaml).
+    diagnosis_min_per_group: int = 3
+    diagnosis_min_lift: float = 0.2
 
 
 def load_recalibration_config(path: str | os.PathLike[str]) -> RecalibrationConfig:
@@ -358,7 +361,21 @@ def load_recalibration_config(path: str | os.PathLike[str]) -> RecalibrationConf
         bad_outcomes=tuple(str(x) for x in data["bad_outcomes"]),
         min_sample=min_sample,
         min_separation=min_separation,
+        **_diagnosis_validation(data.get("diagnosis_validation") or {}),
     )
+
+
+def _diagnosis_validation(section: dict) -> dict:
+    try:
+        per_group = int(section.get("min_per_group", 3))
+        lift = float(section.get("min_lift", 0.2))
+    except (TypeError, ValueError) as exc:
+        raise ConfigError(f"diagnosis_validation thresholds must be numbers: {exc}") from exc
+    if per_group < 1:
+        raise ConfigError("diagnosis_validation 'min_per_group' must be >= 1")
+    if not 0.0 < lift <= 1.0:
+        raise ConfigError("diagnosis_validation 'min_lift' must be in (0, 1]")
+    return {"diagnosis_min_per_group": per_group, "diagnosis_min_lift": lift}
 
 
 @dataclass(frozen=True)

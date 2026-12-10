@@ -133,10 +133,20 @@ def create_app(
         session = session_factory()
         try:
             pf = portfolio_diagnosis(session, **diagnosis_cfgs)
+            from ..config import load_recalibration_config
+            from ..diagnosis_validation import validate_diagnoses
+
+            # Read-only preview of rule validation (the logged run is the CLI's).
+            validation = validate_diagnoses(
+                session,
+                recal_cfg=load_recalibration_config(f"{config_dir}/recalibration.yaml"),
+                diagnosis_cfg=diagnosis_cfgs["cfg"],
+                persist=False,
+            )
             return _TEMPLATES.TemplateResponse(
                 request,
                 "diagnosis.html",
-                {"pf": pf, "principal": principal, "mode": gov.mode},
+                {"pf": pf, "validation": validation, "principal": principal, "mode": gov.mode},
             )
         finally:
             session.close()
@@ -448,6 +458,14 @@ def create_app(
                 rationale=rationale or None,
                 score=_ScoreSnapshot(score) if score else None,
             )
+            # Freeze the diagnosis that informed this decision (for later rule
+            # validation). Best-effort: never lose the decision over it.
+            try:
+                from ..diagnosis_validation import snapshot_diagnosis
+
+                snapshot_diagnosis(session, asset, trigger="decision", **diagnosis_cfgs)
+            except Exception:  # noqa: BLE001
+                session.rollback()
         finally:
             session.close()
         return RedirectResponse(url=f"/asset/{asset_id}", status_code=303)

@@ -788,6 +788,48 @@ class AssetRouting(Base):
     asset: Mapped[Asset] = relationship()
 
 
+class DiagnosisSnapshot(Base):
+    """The dormancy diagnosis AS IT WAS when it informed a decision.
+
+    Validation must compare outcomes with what the engine said BEFORE the outcome
+    was known — recomputing today would leak later data (e.g. a need denied after
+    the asset was parked) and flatter the rules. ``findings`` maps barrier id ->
+    status (indicated / clear / unknown). Append-only.
+    """
+
+    __tablename__ = "diagnosis_snapshot"
+    __table_args__ = (Index("ix_diagnosis_snapshot_asset", "asset_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    asset_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("asset.id", ondelete="CASCADE"), nullable=False
+    )
+    taken_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
+    )
+    trigger: Mapped[str] = mapped_column(String(32), nullable=False)  # decision | manual
+    findings: Mapped[dict] = mapped_column(JSONB, nullable=False)
+
+    asset: Mapped[Asset] = relationship()
+
+
+class DiagnosisValidationLog(Base):
+    """Audit record of one diagnosis-validation run (proposes only; humans decide)."""
+
+    __tablename__ = "diagnosis_validation_log"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    run_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
+    )
+    evaluable: Mapped[int] = mapped_column(Integer, nullable=False)
+    not_evaluable: Mapped[int] = mapped_column(Integer, nullable=False)
+    # [{barrier, indicated_bad, indicated_good, clear_bad, clear_good, lift, verdict}]
+    results: Mapped[list] = mapped_column(JSONB, nullable=False)
+    # thresholds + rule config in force, so every verdict is reproducible
+    config_snapshot: Mapped[dict] = mapped_column(JSONB, nullable=False)
+
+
 class Contact(Base):
     """A person at a company — RESTRICTED personal data (GDPR).
 

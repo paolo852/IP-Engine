@@ -16,3 +16,13 @@ bad_outcomes: [parked, abandoned]
 
 min_sample: 4          # fewer decided+realised assets than this -> insufficient data
 min_separation: 0.1    # mean(good score) - mean(bad score) below this -> needs review
+
+# Validation of the dormancy DIAGNOSIS rules against realised outcomes.
+# For each barrier: did assets where it was INDICATED (at decision time, from the
+# frozen snapshot) end badly more often than assets where it was CLEAR? Proposes
+# keep / review only — humans decide whether to change a rule or threshold.
+diagnosis_validation:
+  # Minimum evaluable assets in EACH group (indicated, clear) before judging a rule.
+  min_per_group: 3
+  # bad-rate(indicated) - bad-rate(clear) at/above this -> the rule is predictive.
+  min_lift: 0.2
