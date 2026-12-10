@@ -523,7 +523,7 @@ def test_renewal_decision_over_http(client, seeded, monkeypatch):
 
     enz = _asset(seeded, "Enzymatic")
     page = client.get(f"/asset/{enz.id}").text
-    assert "Renewal deadline 2027-01-12" in page or "Renewal deadline" in page
+    assert "Deadline 12 January 2027" in page and "Renewal · in" in page
     monkeypatch.setenv("FORGE_ROLE", "analyst")
     assert client.post(f"/asset/{enz.id}/flow/renewal",
                        data={"due_on": "2027-01-12", "decision": "renew"}).status_code == 403
@@ -539,12 +539,13 @@ def test_renewal_decision_over_http(client, seeded, monkeypatch):
 
 def test_workspace_home_registers_and_confidentiality(client, seeded, monkeypatch):
     monkeypatch.setenv("FORGE_ROLE", "tto")
-    page = client.get("/workspace").text
+    page = client.get("/workspace?tab=registers").text
     assert "Matching Workspace" in page and "Open briefs" in page and "Watch list" in page
-    assert "Graphene-oxide membrane" in page                 # tto may see confidential material
+    assert "Graphene-oxide membrane" in client.get("/workspace?tab=capabilities").text  # tto may see it
     monkeypatch.setenv("FORGE_ROLE", "analyst")
-    page = client.get("/workspace").text
-    assert "Graphene-oxide membrane" not in page and "confidential capabilit" in page
+    for tab in ("matches", "capabilities"):
+        page = client.get(f"/workspace?tab={tab}").text
+        assert "Graphene-oxide membrane" not in page and "confidential capabilit" in page
     from forge.db.models import WsCapability
 
     cap = seeded.query(WsCapability).filter_by(kind="disclosure").one()
@@ -579,7 +580,7 @@ def test_ai_draft_must_be_validated_before_matching_in_the_ui(client, seeded, mo
     r = client.post("/workspace/match", data={"need_id": str(draft.id), "capability_id": str(cap.id)})
     assert "validate it before matching" in r.text
     r = client.post(f"/workspace/need/{draft.id}/validate")
-    assert "Validated" in r.text
+    assert "is now a Need" in r.text
 
 
 def test_partner_can_only_submit_needs(client, seeded, monkeypatch):
@@ -713,3 +714,60 @@ def test_renewals_page_decides_and_returns(client, seeded, monkeypatch):
     title = seeded.get(Asset, __import__("uuid").UUID(aid)).title
     assert title in r.text.split("Recently decided")[1]
     assert _date.fromisoformat(due)
+
+
+def test_asset_page_two_columns_blocking_vs_to_complete(client, seeded):
+    enz = _asset(seeded, "Enzymatic")
+    page = client.get(f"/asset/{enz.id}").text
+    assert "Now · T2M Fellows" in page
+    assert "To complete</b> (does not block)" in page and "inventor TRL not asked yet" in page
+    # companies tab: where each tie comes from, and the last contact from the fit records
+    companies = page.split('id="tab-companies"')[1].split('id="tab-why"')[0]
+    assert "public record (CORDIS) · layer 0" in companies and "Last contact" in companies
+    for tab in ("Why dormant", "Sources", "History"):
+        assert f">{tab}</button>" in page
+    assert 'id="renewal"' in page and "Engine's reading" in page and 'id="grounding"' in page
+    solid = _asset(seeded, "Solid-state")
+    blocked = client.get(f"/asset/{solid.id}").text
+    assert "Condition to pass (blocks)" not in blocked  # decide: nothing blocks, the committee chooses
+
+
+def test_workspace_triage_accept_dismiss_snooze(client, seeded, monkeypatch):
+    from forge.db.models import Snooze, WsNeed
+
+    monkeypatch.setenv("FORGE_ROLE", "analyst")
+    monkeypatch.setenv("FORGE_USER", "fellow")
+    page = client.get("/workspace").text
+    assert "To triage" in page and "Predict blade icing" in page and ">Partner<" in page
+    partner = seeded.query(WsNeed).filter_by(title="Predict blade icing before it stops the turbine").one()
+    drafts = [n for n in seeded.query(WsNeed).filter_by(status="draft") if n.id != partner.id]
+    # dismiss needs a reason, and keeps it
+    r = client.post(f"/workspace/need/{drafts[0].id}/dismiss", data={"reason": ""})
+    assert "say why" in r.text
+    r = client.post(f"/workspace/need/{drafts[0].id}/dismiss", data={"reason": "duplicate"})
+    assert "the reason is kept" in r.text
+    seeded.expire_all()
+    assert seeded.get(WsNeed, drafts[0].id).status == "dismissed"
+    assert seeded.get(WsNeed, drafts[0].id).dismissed_reason == "duplicate"
+    # snooze hides it from this person's triage only
+    r = client.post(f"/workspace/need/{drafts[1].id}/snooze", data={"until": ""})
+    assert "Snoozed until" in r.text and "Snoozed by you: 1" in r.text
+    assert seeded.query(Snooze).filter_by(person="fellow").count() == 1
+    # accept from triage returns to the workspace
+    r = client.post(f"/workspace/need/{partner.id}/validate", data={"back": "/workspace"})
+    assert r.url.path == "/workspace" and "is now a Need" in r.text
+    seeded.expire_all()
+    assert seeded.get(WsNeed, partner.id).status == "validated"
+    assert client.post(f"/workspace/need/{partner.id}/dismiss", data={"reason": "x"}).url.path == "/workspace"
+    for tab in ("needs", "capabilities", "registers", "bogus"):
+        assert client.get(f"/workspace?tab={tab}").status_code == 200
+    monkeypatch.setenv("FORGE_ROLE", "viewer")
+    assert client.post(f"/workspace/need/{drafts[2].id}/dismiss", data={"reason": "x"}).status_code == 403
+
+
+def test_partner_submission_waits_in_triage(session):
+    from forge.workspace import create_need
+
+    n = create_need(session, title="Cool edge cabinets", problem="fans fail in dust", source="partner_channel",
+                    entered_by="partner")
+    assert n.status == "draft"

@@ -239,6 +239,10 @@ New capability — need-matching, graph, routing:
   new-IP light track (day-zero brief, filing decision, owner + next step), and the
   Matching Workspace (Need / Capability / Match, confidential disclosures, registers).
   Done; extend, don't rebuild.
+- **T19** Benchmark-driven UI (docs/ux-benchmark.md): sidebar shell; "My work" queue per role
+  (deadline risk, snooze, FYI); portfolio table with saved views and non-stage bulk actions;
+  renewals page; two-column asset page (blocking vs "to complete"); Workspace triage.
+  Next-action state and "stuck" (config/worklist.yaml) stay two separate signals. Done.
 ---
 ## 9. Test fixtures
 Public patent **US10041971B2** (diamond NV-centre scanning sensor) is the standard

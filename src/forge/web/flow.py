@@ -126,7 +126,41 @@ def asset_flow_context(session, asset, principal, can, cfgs: dict, *, today: dat
     others = [c for c in session.query(Company).order_by(Company.name) if c.id not in seen]
     fits = latest_fits(session, asset.id)
 
+    # Companies tab: where each tie comes from (type, source, layer) and the last contact.
+    from ..db.models import Relationship
+    from ..worklist import last_activity, load_worklist_config, stuck_days
+
+    lists = build_company_lists(session, asset.id, principal=principal, governance=cfgs["gov"])
+    listed = {e.company_id for e in lists.customer + lists.producer}
+    ties: dict = {}
+    if listed:
+        for r in session.query(Relationship).filter(Relationship.company_id.in_(listed)):
+            ties.setdefault(r.company_id, []).append(r)
+    last_contact = {}
+    for v in fits:
+        when = v.interview_date or (v.recorded_at.date() if v.recorded_at else None)
+        prev = last_contact.get(v.company_id)
+        if prev is None or (when and prev[0] and when > prev[0]):
+            last_contact[v.company_id] = (when, v.outcome.value.replace("_", " "))
+
+    # Non-blocking "to complete" flags, kept apart from the gate's blocking conditions.
+    open_stage = stage in ("brief", "screen", "map_adopters", "validate", "decide", "execute")
+    trl_row = latest_trl_check(session, asset.id)
+    to_complete = []
+    if open_stage and stage != "execute" and trl_row is None:
+        to_complete.append("inventor TRL not asked yet")
+    if open_stage and not (stage_row and stage_row.owner):
+        to_complete.append("no named owner")
+    wcfg = load_worklist_config(f"{cfgs['config_dir']}/worklist.yaml")
+    idle = stuck_days(stage, last_activity(session).get(asset.id), today, wcfg)
+    if idle:
+        to_complete.append(f"no recorded movement for {idle} days")
+
     return {
+        "lists_ties": ties,
+        "last_contact": last_contact,
+        "to_complete": to_complete,
+        "stuck": idle,
         "stage": stage,
         "stage_label": STAGE_LABELS[stage],
         "stage_owner": STAGE_OWNERS.get(stage, ""),
@@ -136,7 +170,7 @@ def asset_flow_context(session, asset, principal, can, cfgs: dict, *, today: dat
         "screening": latest_screening(session, asset.id),
         "diagnosis": diagnosis,
         "routing": compute_routing(session, asset.id, trl_cfg=cfgs["trl"]),
-        "lists": build_company_lists(session, asset.id, principal=principal, governance=cfgs["gov"]),
+        "lists": lists,
         "fits": [(v, missing_for_gate(v)) for v in fits],
         "fit_gate": fit_gate(session, asset.id),
         "adopter_companies": hyp_companies,
@@ -145,7 +179,7 @@ def asset_flow_context(session, asset, principal, can, cfgs: dict, *, today: dat
         "sprint_spec": specs.get(sprint.path) if sprint else None,
         "sprint_next_gate": next_gate(sprint) if sprint else None,
         "park_record": open_park_record(session, asset.id),
-        "trl": latest_trl_check(session, asset.id),
+        "trl": trl_row,
         "trl_form": build_questionnaire(cfgs["trl"]),
         "history": stage_history(session, asset.id),
         "today": today,

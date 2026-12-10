@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Add asset — FORGE{% endblock %}
 {% block content %}
-<p class="back"><a href="/">&larr; dashboard</a></p>
+<p class="back"><a href="/portfolio">&larr; Portfolio</a></p>
 <h2 style="font-size:19px;margin:0 0 2px">Add an asset</h2>
 <p class="muted" style="margin:0 0 16px">
   Load a patent from the literature (e.g. a published EP/US patent) or a synthetic
@@ -67,6 +67,6 @@
   </div>
 
   <button type="submit" data-busy="Adding &amp; scoring… (a few seconds)">Add &amp; score asset</button>
-  <a href="/" class="back" style="margin-left:12px">cancel</a>
+  <a href="/portfolio" class="back" style="margin-left:12px">cancel</a>
 </form>
 {% endblock %}

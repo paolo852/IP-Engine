@@ -1,15 +1,11 @@
 {% extends "base.html" %}
 {% block title %}{{ asset.title or "asset" }} — FORGE{% endblock %}
 {% block content %}
-<p class="back"><a href="/">&larr; Pipeline</a></p>
-<h2 class="page">{{ asset.title or "(untitled)" }}</h2>
-<p class="muted" style="margin:0 0 12px">
-  {{ asset.asset_type.value.replace('_', ' ') }} · {{ asset.source_layer }} · legal status {{ asset.legal_status or "unknown" }}
-  {% if score and score.ventureability is not none %} · Engine score <strong>{{ "%.2f"|format(score.ventureability) }}</strong>{% if low_evidence %} (provisional){% endif %}{% endif %}
+<p class="kicker" style="margin:0;font-size:13px;color:var(--muted)"><a href="/portfolio">Portfolio</a> / {{ asset.asset_type.value.replace('_', ' ') }}{% if track == 'new_ip' %} · new IP{% endif %}</p>
+<h2 class="page" style="margin:4px 0 4px">{{ asset.title or "(untitled)" }}</h2>
+<p class="muted" style="margin:0 0 16px">
+  {{ (asset.legal_status or "legal status unknown").replace('_', ' ') }}{% if asset.owners %} · owners: {{ asset.owners | join(", ") }}{% endif %}{% if screening and screening.know_how_holder %} · know-how: {{ screening.know_how_holder }}{% endif %}
 </p>
-
-{% if capability %}<p class="src" style="margin:-6px 0 12px">In the Matching Workspace: <a href="/workspace/capability/{{ capability.id }}">{{ capability.title }}</a></p>
-{% elif can.open_capability %}<form method="post" action="/asset/{{ asset.id }}/capability" style="margin:-6px 0 12px"><button type="submit" class="secondary" style="font-size:13px;padding:4px 10px">Open in the Matching Workspace</button></form>{% endif %}
 {% if note %}<div class="flash good">{{ note }}</div>{% endif %}
 {% if error %}<div class="flash bad"><strong>Not yet:</strong> {{ error }}</div>{% endif %}
 {% if profile and 'curated' in profile.model %}
@@ -28,16 +24,18 @@
   <p><span class="pill {{ 'sprint' if stage == 'done' else 'park' }}">{{ stage_label }}</span></p>
 {% endif %}
 
-<!-- the one thing to do next ------------------------------------------------>
-<div class="nextbox">
-  <div class="who">Next · {{ action.who }}</div>
-  <div class="what">{{ action.what }}</div>
-  {% if action.due %}<div style="font-size:13px;color:{{ '#fca5a5' if action.overdue else '#cbd5e1' }}">{{ 'Overdue since' if action.overdue else 'Due' }} {{ action.due.isoformat() }}</div>{% endif %}
-  {% if action.blocked_by and stage != 'validate' %}<ul>{% for b in action.blocked_by %}<li>{{ b }}</li>{% endfor %}</ul>{% endif %}
-  {% if not can_act %}<div style="font-size:13px;color:#cbd5e1;margin-top:6px">Your role ({{ principal.role }}) can follow this asset but may not record this step.</div>{% endif %}
-</div>
+<div class="cols">
+<section class="main-col">
+<div class="card step" id="step" style="margin:0">
+  <p class="nowwho">Now · {{ action.who }}{% if action.due %} · <span class="{{ 'no' if action.overdue else '' }}">{{ 'overdue since' if action.overdue else 'due' }} {{ action.due.strftime('%-d %b %Y') }}</span>{% endif %}</p>
+  <p class="nowwhat">{{ action.what }}</p>
+  {% if action.blocked_by and stage != 'validate' %}
+  <div class="cond block"><b>Condition to pass (blocks)</b><ul>{% for x in action.blocked_by %}<li>{{ x }}</li>{% endfor %}</ul></div>
+  {% endif %}
+  {% if to_complete %}<div class="cond todo"><b>To complete</b> (does not block): {{ to_complete | join(" · ") }}</div>{% endif %}
+  {% if not can_act %}<p class="src" style="margin:8px 0 0">Your role ({{ principal.role }}) can follow this asset but may not record this step.</p>{% endif %}
+  <hr class="sep">
 
-<div class="card step" id="step">
 {# ======================= NEW IP · DAY-ZERO BRIEF ======================= #}
 {% if stage == 'brief' %}
   <h2>Day-zero brief — {{ TRIGGERS.get(stage_row.trigger, 'new IP') if stage_row else 'new IP' }}</h2>
@@ -252,8 +250,7 @@
     {% include "_park_form.html" %}
   </details>
   {% endif %}
-  <h3>Who to interview</h3>
-  {% include "_lists.html" %}
+  <p class="src" style="margin:12px 0 0">Who to interview: the named adopters are in the <b>Companies</b> tab below, with where each tie comes from.</p>
 
 {# ======================= STEP 4 · DECIDE ======================= #}
 {% elif stage == 'decide' %}
@@ -367,11 +364,64 @@
 {% endif %}
 </div>
 
+<!-- details in tabs ------------------------------------------------------------>
+<div class="card tabs" style="margin:0">
+  <div role="tablist" aria-label="Details" class="tablist">
+    <button type="button" role="tab" aria-selected="true" aria-controls="tab-companies" id="t-companies">Companies</button>
+    <button type="button" role="tab" aria-selected="false" aria-controls="tab-why" id="t-why">Why dormant</button>
+    <button type="button" role="tab" aria-selected="false" aria-controls="tab-sources" id="t-sources">Sources</button>
+    <button type="button" role="tab" aria-selected="false" aria-controls="tab-history" id="t-history">History</button>
+  </div>
+  <div role="tabpanel" id="tab-companies" aria-labelledby="t-companies">
+    {% set entries = [] %}{% for e in lists.customer %}{% set _ = entries.append(('has the problem', e)) %}{% endfor %}{% for e in lists.producer %}{% set _ = entries.append(('could make or license it', e)) %}{% endfor %}
+    {% for role, e in entries %}
+      {% set rels = lists_ties.get(e.company_id, []) %}{% set lc = last_contact.get(e.company_id) %}
+      <div class="corow">
+        <div class="c1"><b>{{ e.name }}</b> <span class="src">· {{ role }}</span><div class="src">{{ e.hypothesis }}</div></div>
+        <div class="c2">{% if rels %}{% for r in rels[:2] %}<div><b>{{ r.type.value.replace('_', ' ') }}</b>{% if r.topic %} · {{ r.topic }}{% endif %}
+            <div class="src">{{ {0: 'public record (CORDIS) · layer 0', 1: 'registered at the university · layer 1', 2: 'reported by a researcher · layer 2'}.get(r.source_layer, 'layer ' ~ r.source_layer) }}{% if r.source_layer == 2 %} · <span class="flag todo">to verify</span>{% endif %}</div></div>{% endfor %}
+          {% else %}<span class="muted">no tie with the university</span>{% endif %}</div>
+        <div class="c3">{% if lc %}<span class="src">Last contact</span><br><b>{{ lc[0].strftime('%-d %b') if lc[0] else '—' }}</b> · {{ lc[1] }}{% else %}<span class="src">not contacted</span>{% endif %}
+          {% if e.has_contact is not none %}<div class="src">{{ 'contact on file' if e.has_contact else 'no contact on file' }}</div>{% endif %}</div>
+      </div>
+    {% else %}<p class="muted">No adopters named yet{% if stage == 'screen' %} — lists are built in Step 2{% endif %}.</p>{% endfor %}
+    <p class="src" style="margin:10px 0 0">A tie says where it comes from (type, source, layer), not an opaque number. A tie is not a need: the need is confirmed in an interview. Contacts stay hidden unless your role permits.</p>
+  </div>
+  <div role="tabpanel" id="tab-why" aria-labelledby="t-why" hidden>
+    {% if screening %}<p style="margin:0 0 8px"><b>{{ barrier_labels.get(screening.inactivity_reason, screening.inactivity_reason.replace('_', ' ')) }}</b> — {{ 'confirmed by the TTO' if screening.reason_source == 'engine_confirmed' else 'set by the TTO' }} on {{ screening.checked_at.strftime('%-d %b %Y') }}</p>{% endif %}
+    {% for f in diagnosis.findings if f.status.value == 'indicated' %}
+      <p style="margin:0 0 6px"><b>{{ f.label }}</b> — <span class="muted">indicated by the Engine: {{ f.detail }}</span>{% if f.evidence %}<br><span class="src">← {{ f.evidence | join(" · ") }}</span>{% endif %}</p>
+    {% else %}<p class="muted" style="margin:0 0 6px">The Engine indicates no reason with evidence.</p>{% endfor %}
+    {% set unknown = diagnosis.findings | selectattr('status.value', 'equalto', 'unknown') | list %}
+    {% if unknown %}<p class="src" style="margin:0">{{ unknown | length }} possible reason(s) still unknown ({{ unknown[:2] | map(attribute='label') | join(', ') }}…) · <a href="#grounding">see the full diagnosis</a></p>{% endif %}
+  </div>
+  <div role="tabpanel" id="tab-sources" aria-labelledby="t-sources" hidden>
+    {% for e in evidence[:6] %}<p style="margin:0 0 8px;font-size:13.5px">{{ e.snippet }}<br><span class="src">{{ e.stream }} · {{ e.source.source_type }}:{{ e.source.locator }} · {{ e.source.licence.value }}</span></p>
+    {% else %}<p class="muted">No cross-stream signals stored.</p>{% endfor %}
+    <p class="src" style="margin:0">Every sentence of the Engine points to one of these sources{% if evidence | length > 6 %} · <a href="#grounding">all {{ evidence | length }}</a>{% endif %}.</p>
+  </div>
+  <div role="tabpanel" id="tab-history" aria-labelledby="t-history" hidden>
+    {% if history %}<ul class="dates hist">{% for e in history | reverse %}<li><span class="d">{{ e.at.strftime('%-d %b %Y') }}</span> <span>{{ (e.from_stage or '—').replace('_',' ').replace('brief','day-zero brief') }} → <b>{{ e.to_stage.replace('_',' ').replace('brief','day-zero brief') }}</b> · {{ e.actor }}{% if e.note %} · <span class="muted">“{{ e.note }}”</span>{% endif %}</span></li>{% endfor %}</ul>{% else %}<p class="muted">No move recorded yet.</p>{% endif %}
+    {% if renewals %}<p class="src" style="margin:10px 0 0">Renewals: {% for r in renewals %}{{ r.due_on.isoformat() }} {{ RENEWAL_DECISIONS[r.decision].split(' (')[0] }} ({{ r.decided_by }}){% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+  </div>
+</div>
+<script>
+  (function () {
+    var tabs = document.querySelectorAll('.tabs [role=tab]');
+    tabs.forEach(function (t) { t.addEventListener('click', function () {
+      tabs.forEach(function (o) { o.setAttribute('aria-selected', o === t ? 'true' : 'false');
+        document.getElementById(o.getAttribute('aria-controls')).hidden = o !== t; });
+    }); });
+  })();
+</script>
+</section>
+<aside class="side-col">
 <!-- renewal: an explicit decision at each deadline ------------------------->
 {% if renewal %}
 {% set days = (renewal.due_on - today).days %}
-<div class="card" {% if days <= renewal_window and not renewal_decided %}style="border:2px solid #9a6700"{% endif %}>
-  <h2>Renewal deadline {{ renewal.due_on.isoformat() }} <span class="muted" style="font-weight:400">· in {{ days }} days</span></h2>
+<div class="card" id="renewal" style="margin:0;{% if days <= renewal_window and not renewal_decided %}border:2px solid var(--warn){% endif %}">
+  <p class="nowwho" style="color:var(--warn)">Renewal · in {{ days }} days</p>
+  <h2>Deadline {{ renewal.due_on.strftime('%-d %B %Y') }}</h2>
   {% if renewal_decided %}
     <p style="margin:0">Decided: <strong>{{ RENEWAL_DECISIONS[renewal_decided.decision] }}</strong> by {{ renewal_decided.decided_by }}{% if renewal_decided.rationale %} — <span class="muted">{{ renewal_decided.rationale }}</span>{% endif %}
     {% if renewal_decided.engine_suggestion and renewal_decided.engine_suggestion != renewal_decided.decision %}<br><span class="src">Engine had suggested: {{ RENEWAL_DECISIONS[renewal_decided.engine_suggestion] }}</span>{% endif %}</p>
@@ -382,8 +432,9 @@
     {% elif can.renew %}
     <form class="form" method="post" action="/asset/{{ asset.id }}/flow/renewal">
       <input type="hidden" name="due_on" value="{{ renewal.due_on.isoformat() }}">
-      <label>Decision <span class="hint">(people decide; savings count only for documented release decisions)</span></label>
-      <select name="decision">{% for k, v in RENEWAL_DECISIONS.items() %}<option value="{{ k }}" {{ 'selected' if k == renewal.suggestion }}>{{ v }}</option>{% endfor %}</select>
+      <fieldset class="choices"><legend class="src">Decision — people decide</legend>
+      {% for k, v in RENEWAL_DECISIONS.items() %}<label class="choice"><input type="radio" name="decision" value="{{ k }}" {{ 'checked' if k == renewal.suggestion or (not renewal.suggestion and loop.first) }}> {{ v }}{% if k == renewal.suggestion %} <span class="src">· suggested</span>{% endif %}</label>{% endfor %}
+      </fieldset>
       <label>Rationale <span class="hint">(required to let it lapse or release)</span></label><textarea name="rationale"></textarea>
       <label>Approved by <span class="hint">(release only — the university's approval)</span></label><input type="text" name="approved_by">
       <div class="actions"><button type="submit">Record renewal decision</button></div>
@@ -393,32 +444,44 @@
 </div>
 {% endif %}
 
+
+<!-- facts ------------------------------------------------------------------>
+<div class="card" style="margin:0">
+  <h2>Facts</h2>
+  <dl class="facts">
+    <dt>Rights</dt><dd>{% if screening %}{{ screening.rights_status.replace('_', ' ') }} <span class="src">· TTO, {{ screening.checked_at.strftime('%-d %b') }}</span>{% else %}not confirmed by the TTO yet{% endif %}</dd>
+    <dt>Know-how</dt><dd>{{ screening.know_how_holder if screening and screening.know_how_holder else '—' }}</dd>
+    <dt>Inventors</dt><dd>{{ asset.inventors | join(", ") if asset.inventors else '—' }}</dd>
+    <dt>TRL</dt><dd>{% if trl %}band {{ trl.trl_band }} <span class="src">· inventor</span>{% else %}not asked yet{% if stage in ('brief','screen','map_adopters','validate') %} · <a href="#trl">ask the inventor</a>{% endif %}{% endif %}</dd>
+    <dt>Owner</dt><dd>{{ stage_row.owner if stage_row and stage_row.owner else '—' }}{% if stage_row and stage_row.wave %} <span class="src">· wave {{ stage_row.wave }}</span>{% endif %}</dd>
+    <dt>Workspace</dt><dd>{% if capability %}<a href="/workspace/capability/{{ capability.id }}">open as Capability</a>{% elif can.open_capability %}<form method="post" action="/asset/{{ asset.id }}/capability" style="margin:0"><button type="submit" class="ghost btn-sm">Open as Capability</button></form>{% else %}—{% endif %}</dd>
+  </dl>
+</div>
+<!-- the Engine's reading (analysis, not a fact) ------------------------------>
+<div class="card" style="margin:0">
+  <h2>Engine's reading</h2>
+  {% if score and score.ventureability is not none %}
+  <p style="margin:0"><span class="score" style="font-size:26px">{{ "%.2f"|format(score.ventureability) }}</span>
+    <span class="src">ventureability · coverage {{ "%.0f"|format(score.coverage * 100) }}%{% if low_evidence %} · provisional{% endif %}</span></p>
+  {% else %}<p class="muted" style="margin:0">Not scored yet.</p>{% endif %}
+  {% if synthesis %}<p style="font-size:13.5px;margin:8px 0 0">{{ synthesis.recommendation }}</p>{% endif %}
+  <p class="src" style="margin:8px 0 0">The score ranks; it does not replace adopter validation. <a href="#grounding">See the six dimensions and the sources</a></p>
+</div>
 <!-- inventor TRL: asked early, never estimated ---------------------------->
 {% if stage in ('brief', 'screen', 'map_adopters', 'validate') %}
-<div class="card">
-  <h2>Inventor TRL micro-check <span class="muted" style="font-weight:400;font-size:12px">(asked early; the Engine never estimates TRL)</span></h2>
+<div class="card" id="trl" style="margin:0">
+  <h2>Inventor TRL <span class="muted" style="font-weight:400;font-size:12px">· asked, never estimated</span></h2>
   {% if trl %}<p style="margin:0">Inventor band <strong>{{ trl.trl_band }}</strong> — recorded {{ trl.recorded_at.date().isoformat() }} by {{ trl.recorded_by }}.</p>
   {% else %}{% include "_trl_form.html" %}{% endif %}
 </div>
 {% endif %}
 
-<!-- the record of earlier steps -------------------------------------------->
-{% if history %}
-<div class="card">
-  <h2>Decision log</h2>
-  <table>
-    <thead><tr><th>When</th><th>Move</th><th>By</th><th>Why</th></tr></thead>
-    <tbody>
-      {% for e in history | reverse %}
-      <tr><td class="src">{{ e.at.strftime('%Y-%m-%d %H:%M') }}</td><td>{{ (e.from_stage or '—').replace('_',' ').replace('brief','day-zero brief') }} → <strong>{{ e.to_stage.replace('_',' ').replace('brief','day-zero brief') }}</strong></td><td>{{ e.actor }}</td><td class="muted">{{ e.note or '' }}</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
+
+</aside>
 </div>
-{% endif %}
 
 <!-- appendix: the Engine's evidence (collapsed) ---------------------------->
-<div class="card">
+<div class="card" id="grounding" style="margin-top:20px">
 <details class="appendix">
 <summary>See grounding — Engine score, full diagnosis, evidence and sources</summary>
 

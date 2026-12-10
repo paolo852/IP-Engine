@@ -122,14 +122,35 @@
     .stepper .st .dot { width:24px; height:24px; border-radius:50%; display:inline-flex; align-items:center;
                         justify-content:center; font-weight:700; font-size:12px; background:#eef1f4; color:var(--muted); flex:none; }
     .stepper .st.done { color:#0a7c3a; } .stepper .st.done .dot { background:#e6f4ec; color:#0a7c3a; }
-    .stepper .st.current { color:#0f172a; font-weight:600; background:#f2f6ff; }
-    .stepper .st.current .dot { background:#0b5fff; color:#fff; }
+    .stepper .st.current { color:var(--ink); font-weight:600; background:var(--accent-weak); }
+    .stepper .st.current .dot { background:var(--accent); color:#fff; }
     .stepper .st.stopped .dot { background:#fbf1dd; color:var(--park); }
     .nextbox { background:#0f172a; color:#fff; border-radius:10px; padding:14px 18px; margin-bottom:18px; }
     .nextbox .who { font-size:12px; text-transform:uppercase; letter-spacing:.5px; color:#93c5fd; }
     .nextbox .what { font-size:17px; font-weight:600; margin:2px 0; }
     .nextbox ul { margin:6px 0 0 18px; padding:0; color:#fde68a; font-size:13.5px; }
-    .card.step { border:2px solid #0b5fff; }
+    .card.step { border:1px solid var(--line); }
+    .nowwho { margin:0; font-size:12px; font-weight:600; letter-spacing:.5px; text-transform:uppercase; color:var(--accent); }
+    .nowwhat { margin:4px 0 10px; font-size:20px; font-weight:700; line-height:1.3; }
+    .cond { border-radius:8px; padding:9px 12px; font-size:13.5px; margin:8px 0 0; }
+    .cond ul { margin:4px 0 0 18px; padding:0; }
+    .cond.block { background:var(--danger-bg); color:#7A1A12; } .cond.block b { color:var(--danger); }
+    .cond.todo { background:var(--chip); color:var(--text2); }
+    hr.sep { border:none; border-top:1px solid var(--line); margin:16px -20px 4px; }
+    .tablist { display:flex; gap:4px; border-bottom:1px solid var(--line); margin:-6px -20px 14px; padding:0 14px; flex-wrap:wrap; }
+    .tablist button { background:none; border:none; border-bottom:2px solid transparent; border-radius:0; color:var(--muted);
+                      padding:10px 10px; font-weight:500; }
+    .tablist button[aria-selected=true] { color:var(--ink); border-bottom-color:var(--accent); font-weight:600; }
+    .corow { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1.2fr) minmax(0,.8fr); gap:14px; padding:11px 0;
+             border-top:1px solid var(--line); font-size:13.5px; }
+    .corow:first-child { border-top:none; padding-top:0; }
+    dl.facts { display:grid; grid-template-columns:92px 1fr; gap:8px 10px; margin:0; font-size:13.5px; }
+    dl.facts dt { color:var(--muted); } dl.facts dd { margin:0; }
+    fieldset.choices { border:none; padding:0; margin:8px 0 0; display:flex; flex-direction:column; gap:6px; }
+    label.choice { display:flex !important; gap:8px; align-items:center; font-weight:500 !important; font-size:13.5px !important;
+                   border:1px solid var(--line2); border-radius:8px; padding:7px 10px; margin:0 !important; cursor:pointer; }
+    label.choice:has(input:checked) { border-color:var(--accent); background:var(--accent-weak); }
+    ul.hist .d { flex:0 0 92px; color:var(--muted); font-weight:500; }
     .card h3 { font-size:14px; margin:14px 0 6px; }
     .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
     .form label { display:block; font-size:12.5px; font-weight:600; margin:10px 0 3px; color:#374151; }
@@ -168,6 +189,7 @@
       .grid2 { grid-template-columns:1fr; }
       .stepper { flex-direction:column; } .stepper .st { border-right:none; border-bottom:1px solid var(--line); }
       .matrix { grid-template-columns:1fr; }
+      .corow { grid-template-columns:1fr; gap:4px; }
     }
     table { width:100%; border-collapse:collapse; background:#fff; border:1px solid var(--line);
             border-radius:12px; overflow:hidden; }
@@ -205,6 +227,8 @@
     a.btn { display:inline-block; padding:7px 12px; border-radius:7px; background:#0f172a; color:#fff;
             text-decoration:none; border:1px solid #0f172a; }
     a.btn.secondary { background:#fff; color:#0f172a; }
+    a.btn.ghost { background:#fff; color:var(--text2); border-color:var(--line2); }
+    a.btn.ghost:hover { border-color:#94A3B8; color:var(--ink); }
     h3.sec { font-size:14px; margin:0 0 8px; }
     .lanes.four { grid-template-columns:repeat(4,minmax(0,1fr)); }
     .back { font-size:13px; }

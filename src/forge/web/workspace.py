@@ -17,6 +17,15 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from ..governance import AuthorizationError, DataProtectionError, authorize
 
 
+def triage_item(need):
+    """A Workspace submission as a queue item, for the per-person snooze."""
+    from ..worklist import WorkItem
+
+    return WorkItem(key=f"need:{need.id}", kind="triage", actor="t2m", title=need.title,
+                    subject=need.company_name or "", detail=need.problem or "", href=f"/workspace/need/{need.id}",
+                    due=None, risk="none", stage=need.status)
+
+
 def register_workspace_routes(app: FastAPI, *, session_factory, principal_fn, gov, can, templates,
                               config_dir: str = "config") -> None:
     from .. import workspace as ws
@@ -62,8 +71,31 @@ def register_workspace_routes(app: FastAPI, *, session_factory, principal_fn, go
                 .order_by(WsMatch.updated_at.desc())).scalars())
             visible = {c.id for c in caps if ws.can_see(principal, gov, c)}
             regs = ws.registers(session)
+            from datetime import date, timedelta
+
+            from ..worklist import load_worklist_config, snoozes
+
+            today = date.today()
+            asleep = snoozes(session, principal.name, today)
+            triage, snoozed = [], []
+            for n in needs:
+                if n.status != "draft":
+                    continue
+                sn = asleep.get(f"need:{n.id}")
+                if sn is not None and sn.fingerprint == triage_item(n).fingerprint:
+                    snoozed.append((n, sn.until))
+                else:
+                    triage.append(n)
+            triage.sort(key=lambda n: (n.source != "partner_channel", n.created_at))  # partners first
+            tab = request.query_params.get("tab", "matches")
+            if tab not in ("matches", "needs", "capabilities", "registers"):
+                tab = "matches"
+            wcfg = load_worklist_config(f"{config_dir}/worklist.yaml")
             ctx = _ctx(
-                principal, note=note, error=error,
+                principal, note=note, error=error, tab=tab, triage=triage, snoozed=snoozed,
+                dismissed=[n for n in needs if n.status == "dismissed"],
+                default_snooze=(today + timedelta(days=wcfg.default_snooze_days)).isoformat(),
+                min_snooze=(today + timedelta(days=1)).isoformat(),
                 drafts=[n for n in needs if n.status == "draft"],
                 needs=[n for n in needs if n.status == "validated"],
                 caps=[c for c in caps if c.id in visible],
@@ -136,8 +168,9 @@ def register_workspace_routes(app: FastAPI, *, session_factory, principal_fn, go
             session.close()
 
     @app.post("/workspace/need/{need_id}/validate")
-    def need_validate(need_id: str):
+    def need_validate(need_id: str, back: str = Form("")):
         principal = _auth("workspace")
+        to = "/workspace" if back == "/workspace" else f"/workspace/need/{need_id}"
         session = session_factory()
         try:
             need = session.get(WsNeed, _uuid(need_id))
@@ -146,8 +179,48 @@ def register_workspace_routes(app: FastAPI, *, session_factory, principal_fn, go
             try:
                 ws.validate_need(session, need, by=principal.name)
             except ws.WorkspaceError as exc:
-                return _go(f"/workspace/need/{need_id}", error=str(exc))
-            return _go(f"/workspace/need/{need_id}", note="Validated — it is now a Need and can be matched.")
+                return _go(to, error=str(exc))
+            return _go(to, note=f"Accepted — “{need.title}” is now a Need and can be matched.")
+        finally:
+            session.close()
+
+    # -- triage: dismiss with a reason, or snooze (the record is never changed by a snooze)
+    @app.post("/workspace/need/{need_id}/dismiss")
+    def need_dismiss(need_id: str, reason: str = Form("")):
+        principal = _auth("workspace")
+        session = session_factory()
+        try:
+            need = session.get(WsNeed, _uuid(need_id))
+            if need is None:
+                raise HTTPException(status_code=404, detail="Need not found")
+            try:
+                ws.dismiss_need(session, need, by=principal.name, reason=reason)
+            except ws.WorkspaceError as exc:
+                session.rollback()
+                return _go("/workspace", error=str(exc))
+            return _go("/workspace", note=f"Dismissed “{need.title}” — the reason is kept.")
+        finally:
+            session.close()
+
+    @app.post("/workspace/need/{need_id}/snooze")
+    def need_snooze(need_id: str, until: str = Form("")):
+        from datetime import date
+
+        from ..worklist import load_worklist_config, snooze
+
+        principal = _auth("workspace")
+        session = session_factory()
+        try:
+            need = session.get(WsNeed, _uuid(need_id))
+            if need is None or need.status != "draft":
+                return _go("/workspace", error="only a submission waiting in triage can be snoozed")
+            try:
+                when = date.fromisoformat(until) if until else None
+                row = snooze(session, triage_item(need), person=principal.name, until=when, today=date.today(),
+                             cfg=load_worklist_config(f"{config_dir}/worklist.yaml"))
+            except ValueError as exc:
+                return _go("/workspace", error=str(exc) if "after today" in str(exc) else "invalid date")
+            return _go("/workspace", note=f"Snoozed until {row.until.isoformat()} — it comes back earlier if edited.")
         finally:
             session.close()
 

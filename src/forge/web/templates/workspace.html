@@ -1,22 +1,53 @@
 {% extends "base.html" %}
 {% block title %}Matching Workspace — FORGE{% endblock %}
 {% block content %}
-<h2 class="page">Matching Workspace</h2>
-<p class="lead">
-  Where researchers, the TTO and venture builders work around a <strong>market need</strong>: a
-  <em>Need</em> (a company's problem, in its words), a <em>Capability</em> (a competence, line of research,
-  disclosure or result) and the <em>Match</em> between them, where the conversation and every decision are recorded.
-  It works both ways — push a capability towards needs, or pull capabilities towards a need.
-</p>
+<div class="pagehead">
+  <div>
+    <h2 class="page">Matching Workspace</h2>
+    <p class="kicker">Company needs, the university's capabilities, and the conversations between them — push a capability towards needs, or pull capabilities towards a need.</p>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    {% if can.open_capability %}<a class="btn btn-sm ghost" href="/workspace/capability/new">+ Capability</a>{% endif %}
+    {% if can.workspace %}<a class="btn btn-sm" href="/workspace/need/new">+ Need</a>{% endif %}
+  </div>
+</div>
 {% if note %}<div class="flash good">{{ note }}</div>{% endif %}
 {% if error %}<div class="flash bad">{{ error }}</div>{% endif %}
 
-<div class="actions" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px">
-  {% if can.workspace %}<a class="btn" href="/workspace/need/new">+ Need</a>{% endif %}
-  {% if can.open_capability %}<a class="btn secondary" href="/workspace/capability/new">+ Capability</a>{% endif %}
-  {% if can.workspace %}<form method="post" action="/workspace/drafts" style="margin:0"><button type="submit" class="secondary" data-busy="Drafting…">Draft Needs from roadmaps (AI)</button></form>{% endif %}
+<div class="panel" id="triage" style="margin-bottom:22px">
+  <div class="ph"><h2>To triage <span class="muted" style="font-weight:400">· {{ triage | length }} · nothing becomes a Need until a person accepts it</span></h2>
+    {% if can.workspace %}<form method="post" action="/workspace/drafts" style="margin:0"><button type="submit" class="ghost btn-sm" data-busy="Drafting…">Draft Needs from roadmaps (AI)</button></form>{% endif %}</div>
+  {% for n in triage %}
+  <div class="task" style="flex-wrap:wrap">
+    <span class="badge {{ 'high' if n.source == 'partner_channel' else 'low' }}">{{ 'Partner' if n.source == 'partner_channel' else 'AI draft' }}</span>
+    <a class="body" href="/workspace/need/{{ n.id }}" style="flex:1 1 300px"><span class="t1">{{ n.title }}</span>
+      <span class="t2">{% if n.source == 'partner_channel' %}{{ n.company_name or 'partner' }} · sent through the dedicated channel{% else %}{{ n.problem[:140] }}{% if n.problem|length > 140 %}…{% endif %} · check it with a company before using it{% endif %} · {{ n.created_at.strftime('%-d %b') }}</span></a>
+    {% if can.workspace %}
+    <form method="post" action="/workspace/need/{{ n.id }}/validate" style="margin:0"><input type="hidden" name="back" value="/workspace"><button type="submit" class="btn-sm">Accept as Need</button></form>
+    <details class="inl"><summary class="ghost" style="border:1px solid var(--line2);border-radius:8px;padding:6px 11px;font-size:13px;color:var(--text2);background:#fff">Dismiss</summary>
+      <div class="pop"><form method="post" action="/workspace/need/{{ n.id }}/dismiss">
+        <label for="r-{{ n.id }}">Why? (kept with the record)</label>
+        <input id="r-{{ n.id }}" type="text" name="reason" required placeholder="e.g. duplicate of an existing Need" style="width:100%">
+        <div class="row"><button type="submit" class="btn-sm">Dismiss</button></div></form></div></details>
+    <details class="inl"><summary class="ghost" style="border:1px solid var(--line2);border-radius:8px;padding:6px 11px;font-size:13px;color:var(--text2);background:#fff">Snooze</summary>
+      <div class="pop"><form method="post" action="/workspace/need/{{ n.id }}/snooze">
+        <label for="s-{{ n.id }}">Bring it back on</label>
+        <div class="row"><input id="s-{{ n.id }}" type="date" name="until" value="{{ default_snooze }}" min="{{ min_snooze }}"><button type="submit" class="btn-sm">Snooze</button></div></form></div></details>
+    {% endif %}
+  </div>
+  {% else %}<p class="pf" style="border-top:1px solid var(--line)">Nothing waiting for triage.</p>{% endfor %}
+  {% if snoozed or dismissed %}<p class="pf">{% if snoozed %}Snoozed by you: {{ snoozed | length }} (back on {{ snoozed | map(attribute=1) | min }}).{% endif %}
+    {% if dismissed %} Dismissed: {{ dismissed | length }}{% for n in dismissed[:3] %} · <a href="/workspace/need/{{ n.id }}">{{ n.title }}</a> <span class="muted">({{ n.dismissed_reason }})</span>{% endfor %}{% endif %}</p>{% endif %}
 </div>
 
+<nav class="seg" aria-label="Sections" style="margin-bottom:14px">
+  <a href="/workspace?tab=matches" class="{{ 'on' if tab == 'matches' else '' }}">Matches <span class="muted">{{ ev.total }}</span></a>
+  <a href="/workspace?tab=needs" class="{{ 'on' if tab == 'needs' else '' }}">Needs <span class="muted">{{ needs | length }}</span></a>
+  <a href="/workspace?tab=capabilities" class="{{ 'on' if tab == 'capabilities' else '' }}">Capabilities <span class="muted">{{ caps | length }}</span></a>
+  <a href="/workspace?tab=registers" class="{{ 'on' if tab == 'registers' else '' }}">Open briefs &amp; watch list</a>
+</nav>
+
+{% if tab == 'matches' %}
 <h3 class="sec">Matches <span class="muted" style="font-weight:400">· {{ ev.total }} in total, {{ ev.reached_dialogue }} reached a real dialogue, {{ ev.converted }} converted</span></h3>
 <div class="lanes">
   {% for s, items in columns %}
@@ -34,19 +65,17 @@
 </div>
 {% if archived %}<p class="src">Archived: {% for m in archived %}<a href="/workspace/match/{{ m.id }}">{{ m.need.title }}</a> ({{ m.archive_reason }}){% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
 
-<div class="grid2" style="margin-top:20px">
+{% elif tab in ('needs', 'capabilities') %}
+<div>
+  {% if tab == 'needs' %}
   <div class="card">
     <h2>Needs <span class="muted" style="font-weight:400">· validated</span></h2>
     {% for n in needs %}
       <p style="margin:0 0 8px"><a class="asset" href="/workspace/need/{{ n.id }}">{{ n.title }}</a><br>
       <span class="src">{{ n.company_name or "company not named" }} · {{ NEED_SOURCES[n.source] }}</span></p>
     {% else %}<p class="muted">No validated Needs yet.</p>{% endfor %}
-    {% if drafts %}
-      <h3>AI drafts awaiting a person <span class="muted" style="font-weight:400">({{ drafts | length }}) — never matched until validated</span></h3>
-      {% for n in drafts[:6] %}<p style="margin:0 0 6px;font-size:13.5px"><a href="/workspace/need/{{ n.id }}">{{ n.title }}</a> <span class="pill">draft</span></p>{% endfor %}
-      {% if drafts | length > 6 %}<p class="src">… and {{ drafts | length - 6 }} more.</p>{% endif %}
-    {% endif %}
   </div>
+  {% else %}
   <div class="card">
     <h2>Capabilities</h2>
     {% for c in caps %}
@@ -56,8 +85,9 @@
     {% else %}<p class="muted">No Capabilities yet.</p>{% endfor %}
     {% if hidden_caps %}<p class="src">{{ hidden_caps }} confidential capabilit{{ 'y' if hidden_caps == 1 else 'ies' }} not visible to your role.</p>{% endif %}
   </div>
+  {% endif %}
 </div>
-
+{% else %}
 <div class="grid2">
   <div class="card">
     <h2>Open briefs <span class="muted" style="font-weight:400">· validated Needs still without a solution</span></h2>
@@ -71,4 +101,5 @@
     {% else %}<p class="muted">Nothing on the watch list.</p>{% endfor %}
   </div>
 </div>
+{% endif %}
 {% endblock %}
