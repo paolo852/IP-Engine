@@ -1,0 +1,13 @@
+# Layer 2 of the Relationship Graph — "I know this company" (tacit ties).
+# CONFIG, not code (rule 3).
+#
+# Only for assets actually entering matching (brief §6): the form is open on an
+# asset only in these stages.
+open_in_stages: [map_adopters, brief, validate, decide]
+# Strength a researcher's tip starts with (weak | medium | strong). A tip is a
+# lead to test, so it starts weak unless the researcher says otherwise.
+default_strength: weak
+# Longest "how do you know them" note (characters).
+max_note_chars: 500
+# Who may confirm a tip as a real tie (the "to verify" flag goes away).
+# The permission itself is RBAC: verify_tie in config/governance.yaml.

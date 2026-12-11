@@ -247,6 +247,10 @@ New capability — need-matching, graph, routing:
   grounded assets (re-import by case reference updates; publication number links EPO assets) and
   relationships → graph Layer 1 (personal-data columns refused). Preview with per-line errors, then
   all-or-nothing apply; development accepts synthetic/public only. Done.
+- **T21** Graph Layer 2 — "I know this company" on the asset page (config/tacit.yaml: open only
+  while the asset is entering matching). Records a tacit tie signed by the reporter + a weak lead
+  on the chosen list (survives re-generation); no personal data; "to verify" until someone else
+  (verify_tie) confirms it. Done.
 ---
 ## 9. Test fixtures
 Public patent **US10041971B2** (diamond NV-centre scanning sensor) is the standard

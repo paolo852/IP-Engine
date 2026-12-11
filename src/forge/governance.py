@@ -22,6 +22,9 @@ PERMISSIONS = frozenset(
         "ingest",
         # importing the university's own CSV exports (portfolio, Layer-1 ties)
         "import_records",
+        # Layer 2: a researcher reports "I know this company"; TTO/T2M verify it
+        "report_tie",
+        "verify_tie",
         "run_pipeline",
         "decide",
         "record_outcome",

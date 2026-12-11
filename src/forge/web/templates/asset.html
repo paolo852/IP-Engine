@@ -394,6 +394,48 @@
           {% if sil %}<div style="margin-top:6px">{{ follow_up(sil, compact=true) }}</div>{% endif %}</div>
       </div>
     {% else %}<p class="muted">No adopters named yet{% if stage == 'screen' %} — lists are built in Step 2{% endif %}.</p>{% endfor %}
+    <div id="companies" style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px">
+      {% if tips %}
+        <p class="src" style="margin:0 0 6px">Companies people here know (layer 2)</p>
+        {% for t in tips %}
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 6px">
+          <b>{{ t.company.name }}</b>
+          <span class="src">{{ t.type.value.replace('_', ' ') }}{% if t.topic %} · {{ t.topic }}{% endif %}{% if t.start_date %} · since {{ t.start_date }}{% endif %} · reported by {{ t.reported_by }} — “{{ t.how_known }}”</span>
+          {% if t.verified_at %}<span class="badge ok">verified by {{ t.verified_by }}</span>
+          {% else %}<span class="flag todo">to verify</span>
+            {% if can_verify_tie and t.reported_by != principal.name %}
+            <form method="post" action="/asset/{{ asset.id }}/flow/tie/{{ t.id }}/verify" style="margin:0"><button type="submit" class="btn-sm ghost">Verify</button></form>
+            {% endif %}
+          {% endif %}
+        </div>
+        {% endfor %}
+      {% endif %}
+      {% if can_report_tie and tie_open %}
+      <details {{ 'open' if not lists.customer and not lists.producer else '' }}>
+        <summary style="cursor:pointer;font-weight:600">I know a company that could use this</summary>
+        <form method="post" action="/asset/{{ asset.id }}/flow/tie" class="form" style="margin-top:10px">
+          <div class="grid2">
+            <label>Company<input type="text" name="company" required placeholder="e.g. Aeolus Wind Services"></label>
+            <label>Country (optional)<input type="text" name="country" maxlength="2" placeholder="IT"></label>
+          </div>
+          <fieldset style="border:none;padding:0;margin:8px 0">
+            <legend class="src">The company…</legend>
+            {% for k, v in TRACK_WORDS.items() %}<label style="display:block"><input type="radio" name="track" value="{{ k }}" {{ 'checked' if loop.first else '' }}> {{ v }}</label>{% endfor %}
+          </fieldset>
+          <label>How do you know them?<textarea name="how_known" rows="2" required placeholder="e.g. joint project in 2021; their R&D team visited our lab"></textarea></label>
+          <div class="grid2">
+            <label>Kind of tie<select name="type">{% for t in TIE_TYPES %}<option value="{{ t }}" {{ 'selected' if t == 'other' else '' }}>{{ t.replace('_', ' ') }}</option>{% endfor %}</select></label>
+            <label>Since (year, optional)<input type="text" name="since" inputmode="numeric" maxlength="4" placeholder="2021"></label>
+          </div>
+          <label>Topic (optional)<input type="text" name="topic" placeholder="e.g. blade inspection"></label>
+          <p class="src" style="margin:6px 0">Company level only: no names of people, emails or phone numbers — contacts go to the restricted register (GDPR). Your tip is shown as “to verify” until TTO or T2M confirm it, and the firm enters the adopter list as a lead to test in an interview, not as a need.</p>
+          <button type="submit" class="btn-sm">Add the company</button>
+        </form>
+      </details>
+      {% elif can_report_tie %}
+      <p class="src" style="margin:0">Tips on companies are collected when the asset enters matching ({{ tie_stages | join(', ') | replace('_', ' ') }}).</p>
+      {% endif %}
+    </div>
     <p class="src" style="margin:10px 0 0">A tie says where it comes from (type, source, layer), not an opaque number. A tie is not a need: the need is confirmed in an interview. Contacts stay hidden unless your role permits.</p>
   </div>
   <div role="tabpanel" id="tab-why" aria-labelledby="t-why" hidden>

@@ -584,6 +584,7 @@ class Relationship(Base):
             "company_id", "type", "topic", "source_ref", name="uq_relationship_dedup"
         ),
         Index("ix_relationship_company", "company_id"),
+        Index("ix_relationship_asset", "asset_id"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
@@ -604,6 +605,16 @@ class Relationship(Base):
     source_layer: Mapped[int] = mapped_column(Integer, nullable=False)
     # Pointer to the origin fact (e.g. "cordis:project:101001234") — grounding.
     source_ref: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Layer 2 (tacit, "I know this company"): who said so, for which asset entering
+    # matching, how they know the firm (company-level only — no personal data), and
+    # who verified it. An unverified tacit tie is shown as "to verify".
+    asset_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("asset.id", ondelete="SET NULL", name="fk_relationship_asset"), nullable=True
+    )
+    reported_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    how_known: Mapped[str | None] = mapped_column(Text, nullable=True)
+    verified_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, nullable=False
     )

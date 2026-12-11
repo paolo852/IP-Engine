@@ -840,3 +840,35 @@ def test_import_shows_row_errors_and_refuses_real_data(client, session, monkeypa
     assert "synthetic" in real.text and "/import/apply" not in real.text
     monkeypatch.setenv("FORGE_ROLE", "committee")
     assert client.get("/import").status_code == 403
+
+
+# -- Layer 2: "I know this company" --------------------------------------------------
+def test_researcher_reports_a_company_and_tto_verifies(client, seeded, monkeypatch):
+    from forge.db.models import Asset, Relationship
+    from forge.workflow import get_stage
+
+    asset = next(a for a in seeded.query(Asset).all() if get_stage(seeded, a.id) == "map_adopters")
+    monkeypatch.setenv("FORGE_ROLE", "researcher")
+    monkeypatch.setenv("FORGE_USER", "Marco Ferri")
+    page = client.get(f"/asset/{asset.id}")
+    assert "I know a company that could use this" in page.text
+    r = client.post(f"/asset/{asset.id}/flow/tie", data={
+        "company": "Fjord Synthetic Robotics AS", "track": "producer", "how_known": "their CTO did a PhD here",
+        "type": "alumni_employer", "since": "2019"}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].endswith("#companies") and "error" not in r.headers["location"]
+    page = client.get(f"/asset/{asset.id}")
+    assert "Fjord Synthetic Robotics AS" in page.text and "to verify" in page.text
+    bad = client.post(f"/asset/{asset.id}/flow/tie", data={
+        "company": "X Corp", "track": "customer", "how_known": "write to a@b.example"}, follow_redirects=False)
+    assert "error=" in bad.headers["location"]
+    rel = seeded.execute(__import__("sqlalchemy").select(Relationship).where(
+        Relationship.reported_by == "Marco Ferri")).scalar_one()
+    assert client.post(f"/asset/{asset.id}/flow/tie/{rel.id}/verify").status_code == 403  # researcher can't
+    monkeypatch.setenv("FORGE_ROLE", "tto")
+    monkeypatch.setenv("FORGE_USER", "Giulia Bassi")
+    client.post(f"/asset/{asset.id}/flow/tie/{rel.id}/verify")
+    seeded.expire_all()
+    assert seeded.get(Relationship, rel.id).verified_by == "Giulia Bassi"
+    monkeypatch.setenv("FORGE_ROLE", "committee")
+    assert client.post(f"/asset/{asset.id}/flow/tie", data={"company": "Y", "track": "customer",
+                                                            "how_known": "x"}).status_code == 403

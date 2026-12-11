@@ -155,6 +155,12 @@ def asset_flow_context(session, asset, principal, can, cfgs: dict, *, today: dat
         if prev is None or (prev[0] and f.sent_at.date() > prev[0]):
             last_contact[f.company_id] = (f.sent_at.date(), "followed up")
 
+    from ..db.models import RelationshipType
+    from ..graph.tacit import TRACK_WORDS, load_tacit_config, tips_for
+    from ..graph.tacit import is_open as is_tie_open
+
+    tacit_cfg = load_tacit_config(f"{cfgs['config_dir']}/tacit.yaml")
+
     # Non-blocking "to complete" flags, kept apart from the gate's blocking conditions.
     open_stage = stage in ("brief", "screen", "map_adopters", "validate", "decide", "execute")
     trl_row = latest_trl_check(session, asset.id)
@@ -228,6 +234,14 @@ def asset_flow_context(session, asset, principal, can, cfgs: dict, *, today: dat
         "renewals": renewals,
         "RENEWAL_DECISIONS": DECISIONS,
         "capability": session.query(WsCapability).filter_by(asset_id=asset.id).first(),
+        # Layer 2: "I know this company" (only while the asset is entering matching)
+        "tie_open": is_tie_open(stage, tacit_cfg),
+        "tie_stages": tacit_cfg.open_in_stages,
+        "tips": tips_for(session, asset.id),
+        "can_report_tie": can(principal, "report_tie"),
+        "can_verify_tie": can(principal, "verify_tie"),
+        "TIE_TYPES": [t.value for t in RelationshipType],
+        "TRACK_WORDS": TRACK_WORDS,
     }
 
 
@@ -237,13 +251,13 @@ def register_flow_routes(app: FastAPI, *, session_factory, principal_fn, gov, cf
 
     _BACK = ("/renewals", "/portfolio", "/my-work")  # pages that post here and want the user back
 
-    def _go(asset_id, *, note=None, error=None, back: str | None = None):
+    def _go(asset_id, *, note=None, error=None, back: str | None = None, anchor: str = "step"):
         q = f"?error={quote(error)}" if error else (f"?note={quote(note)}" if note else "")
         if back in _BACK:
             return RedirectResponse(url=f"{back}{q}", status_code=303)
-        return RedirectResponse(url=f"/asset/{asset_id}{q}#step", status_code=303)
+        return RedirectResponse(url=f"/asset/{asset_id}{q}#{anchor}", status_code=303)
 
-    def _run(asset_id: str, permission: str | None, fn, back: str | None = None):
+    def _run(asset_id: str, permission: str | None, fn, back: str | None = None, anchor: str = "step"):
         principal = principal_fn()
         if permission:
             try:
@@ -263,8 +277,8 @@ def register_flow_routes(app: FastAPI, *, session_factory, principal_fn, gov, cf
                 note = fn(session, asset, principal)
             except (ValueError, AuthorizationError) as exc:  # GateError is a ValueError
                 session.rollback()
-                return _go(asset_id, error=str(exc), back=back)
-            return _go(asset_id, note=note, back=back)
+                return _go(asset_id, error=str(exc), back=back, anchor=anchor)
+            return _go(asset_id, note=note, back=back, anchor=anchor)
         finally:
             session.close()
 
@@ -466,6 +480,41 @@ def register_flow_routes(app: FastAPI, *, session_factory, principal_fn, gov, cf
             return (f"Follow-up to {row.company.name} recorded — reply expected by "
                     f"{row.reply_by.isoformat()}. It is now the asset's next date.")
         return _run(asset_id, "validate", fn)
+
+    # -- Layer 2: "I know this company" ------------------------------------------
+    @app.post("/asset/{asset_id}/flow/tie")
+    def flow_tie(asset_id: str, company: str = Form(""), track: str = Form(""), how_known: str = Form(""),
+                 type: str = Form("other"), topic: str = Form(""), since: str = Form(""),
+                 country: str = Form(""), sector: str = Form(""), registry_id: str = Form("")):
+        from ..graph.tacit import load_tacit_config, report_tie
+        from ..workflow import get_stage
+
+        def fn(session, asset, principal):
+            rel, hyp = report_tie(
+                session, asset, stage=get_stage(session, asset.id), company=company, track=track,
+                how_known=how_known, by=principal.name, type=type, topic=topic, since=since or None,
+                country=country, sector=sector, registry_id=registry_id,
+                cfg=load_tacit_config(f"{cfgs['config_dir']}/tacit.yaml"))
+            listed = "added to the adopter lists as a lead to test" if hyp else "already on the adopter list"
+            return (f"Thanks — {rel.company.name} recorded as a tie you know (layer 2, to verify), "
+                    f"{listed}.")
+        return _run(asset_id, "report_tie", fn, anchor="companies")
+
+    @app.post("/asset/{asset_id}/flow/tie/{rel_id}/verify")
+    def flow_tie_verify(asset_id: str, rel_id: str):
+        from ..db.models import Relationship
+        from ..graph.tacit import verify_tie
+
+        def fn(session, asset, principal):
+            try:
+                rel = session.get(Relationship, uuid.UUID(rel_id))
+            except ValueError:
+                rel = None
+            if rel is None or rel.asset_id != asset.id:
+                raise ValueError("unknown tie")
+            verify_tie(session, rel, by=principal.name)
+            return f"Tie with {rel.company.name} verified."
+        return _run(asset_id, "verify_tie", fn, anchor="companies")
 
     # -- renewal ----------------------------------------------------------------
     @app.post("/asset/{asset_id}/flow/renewal")
