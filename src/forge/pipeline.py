@@ -136,9 +136,14 @@ class Pipeline:
             if s2_client is not None
             else None
         )
+        s1_cfg = config.streams.section("s1_funding")
+        # EU public R&I funding (CORDIS open data) runs whenever its corpus is loaded.
+        from .streams.s1_public import load_index
+
+        public_index = load_index((s1_cfg.get("public") or {}).get("corpus_path"))
         self.s1_stream = (
-            S1FundingStream(s1_client, config=config.streams.section("s1_funding"))
-            if s1_client is not None
+            S1FundingStream(s1_client, config=s1_cfg, public_index=public_index)
+            if s1_client is not None or public_index is not None
             else None
         )
 

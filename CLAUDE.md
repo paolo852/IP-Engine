@@ -259,6 +259,12 @@ New capability — need-matching, graph, routing:
   every value must quote the document verbatim (names in the quote, year in the quote, title/abstract
   copied) or it is dropped and listed; no TRL, no contact details; document fenced as untrusted; EU-hosting
   policy checked; no key → headings only, said on the page. Feeds the same review page. Done.
+- **T24** S1 without a Dealroom licence: (a) EU public R&I funding from the CORDIS open-data export
+  (`forge public-funding load`, CC BY) → `public_funding_eu` / `eic_funding_eu`, one linked evidence per
+  project, own corroboration indicator (agrees only when strong) and own market_pull weight — never added
+  to private capital; (b) optional Crunchbase rounds via an Apify actor (FORGE_APIFY_TOKEN; against
+  Crunchbase's ToS — the organisation's call), licence `licensed_crunchbase`, aggregates only; (c) mock
+  funding labelled "synthetic demo data" everywhere it travels. Done.
 ---
 ## 9. Test fixtures
 Public patent **US10041971B2** (diamond NV-centre scanning sensor) is the standard

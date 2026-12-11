@@ -32,6 +32,8 @@ _DEFAULT_SCALING = {
     "citation_saturation": 5,
     "neighbour_crowded": 100,
     "funding_reference_eur": 10_000_000,
+    "public_funding_reference_eur": 30_000_000,
+    "public_funding_weight": 0.2,
 }
 
 
@@ -132,6 +134,10 @@ def _market_pull(inp: ScoringInputs, sc: dict) -> DimensionScore:
         components.append((0.4, clamp_unit(pull / sc["market_pull_reference"])))
     if funding is not None:
         components.append((0.4, clamp_unit(funding / sc["funding_reference_eur"])))
+    public = _signal(r, "public_funding_eu")
+    if public is not None:
+        components.append((float(sc["public_funding_weight"]),
+                           clamp_unit(public / sc["public_funding_reference_eur"])))
     if slope is not None:
         components.append((0.3, clamp_unit(max(slope, 0.0) / sc["filing_slope_reference"])))
     if aligned:
@@ -146,10 +152,23 @@ def _market_pull(inp: ScoringInputs, sc: dict) -> DimensionScore:
         "market_pull",
         clamp_unit(_blend(components)),
         f"pull={int(pull) if pull is not None else 'n/a'}, "
-        f"funding={f'€{funding/1e6:.1f}M' if funding is not None else 'n/a'}, "
+        f"funding={f'€{funding/1e6:.1f}M' if funding is not None else 'n/a'}"
+        f"{' (synthetic)' if _synthetic(r, 'funding_momentum') else ''}, "
+        f"eu_public={f'€{public/1e6:.1f}M' if public is not None else 'n/a'}, "
         f"slope={slope if slope is not None else 'n/a'}, eu_aligned={aligned}",
         evidence,
     )
+
+
+def _synthetic(results, name: str) -> bool:
+    """True when the named sub-signal rests on synthetic (mock) evidence."""
+    from .db.models import Licence
+
+    for res in results:
+        sig = res.signal(name)
+        if sig is not None:
+            return any(e.source.licence == Licence.synthetic for e in sig.evidence)
+    return False
 
 
 def _ip_defensibility(inp: ScoringInputs, sc: dict) -> DimensionScore:

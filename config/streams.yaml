@@ -43,3 +43,22 @@ s1_funding:
   funding_window_years: 3
   max_investors: 10
   base_url: "https://api.dealroom.co/api/v2"
+  # EU public R&I funding from the CORDIS open-data export (CC BY 4.0, free).
+  # Load it with `forge public-funding load` (downloads export_url) or
+  # `forge public-funding load --file project.csv`. Missing corpus -> skipped.
+  public:
+    corpus_path: data/cordis_projects.jsonl.gz
+    export_url: "https://cordis.europa.eu/data/cordis-HORIZONprojects-csv.zip"
+    top_k: 20          # matching projects summed at most
+    min_score: 0.12    # TF-IDF cosine needed to count a project as "on this problem"
+  # Crunchbase funding rounds through an Apify scraper actor. OFF unless
+  # FORGE_APIFY_TOKEN is set. Scraping Crunchbase is against Crunchbase's terms
+  # of service: enabling it is the organisation's decision and risk. Only
+  # derived aggregates are stored (same licence separation as Dealroom).
+  crunchbase_apify:
+    actor: ""                  # e.g. "username~crunchbase-scraper" — set before enabling
+    usd_to_eur: 0.92           # conversion for amounts reported in USD
+    max_items: 50
+    input:                     # the actor's input; {query} is replaced by the market terms
+      searchQuery: "{query}"
+      maxItems: 50

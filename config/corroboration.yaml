@@ -23,3 +23,9 @@ indicators:
   capital_flow:          # from S1 funding_momentum (total funding, EUR)
     weak_min: 1000000
     strong_min: 10000000
+
+  public_capital:        # from S1 public_funding_eu (EU R&I money on the problem, EUR)
+    # Public money says the EU treats the problem as a priority, not that buyers
+    # pay: it counts as an agreeing stream only at "strong".
+    weak_min: 3000000
+    strong_min: 20000000

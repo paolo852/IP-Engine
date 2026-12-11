@@ -195,7 +195,7 @@ def licence_separation_audit(session: Session) -> list[str]:
     """
     from ..db.models import FieldProvenance, Licence
 
-    licensed = {Licence.licensed_dealroom, Licence.licensed_patstat}
+    licensed = {lic for lic in Licence if lic.value.startswith("licensed_")}
     out: list[str] = []
     stmt = select(FieldProvenance).options(selectinload(FieldProvenance.source))
     for fp in session.execute(stmt).scalars():

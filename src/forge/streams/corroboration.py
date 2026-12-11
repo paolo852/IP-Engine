@@ -133,6 +133,18 @@ def _capital_flow(results, cfg: dict) -> Indicator:
     return Indicator("capital_flow", "none", f"€{money_m:.1f}M funding (negligible)")
 
 
+def _public_capital(results, cfg: dict) -> Indicator:
+    funding = _signal_value(results, "public_funding_eu")
+    if funding is None:
+        return Indicator("public_capital", "unknown", "no EU public-funding data")
+    money_m = funding / 1e6
+    if funding >= cfg["strong_min"]:
+        return Indicator("public_capital", "strong", f"€{money_m:.1f}M EU R&I funding on the problem", True)
+    if funding >= cfg["weak_min"]:
+        return Indicator("public_capital", "weak", f"€{money_m:.1f}M EU R&I funding on the problem")
+    return Indicator("public_capital", "none", f"€{money_m:.1f}M EU R&I funding (little)")
+
+
 def _eu_alignment(results) -> Indicator:
     aligned = _has_signal_prefix(results, "eu_taxonomy:")
     if aligned:
@@ -153,6 +165,9 @@ def corroborate(
         "field_crowding": _field_crowding(results, config.indicator("field_crowding")),
         "market_pull": _market_pull(results, config.indicator("market_pull")),
         "capital_flow": _capital_flow(results, config.indicator("capital_flow")),
+        "public_capital": _public_capital(
+            results, config.indicators.get("public_capital", {"weak_min": 3e6, "strong_min": 2e7})
+        ),
         "eu_alignment": _eu_alignment(results),
     }
     indicators = list(ind.values())

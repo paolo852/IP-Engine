@@ -1049,3 +1049,13 @@ def test_ingest_epo_reads_a_number_typed_with_spaces(client, monkeypatch):
     monkeypatch.setattr(conn_mod.EpoOpsConnector, "run", fake_run)
     client.post("/ingest-epo", data={"refs": "US 2025/0041349 A1"}, follow_redirects=False)
     assert seen == ["US20250041349A1"]
+
+
+def test_mock_funding_is_labelled_synthetic_on_the_asset_page(client, seeded, monkeypatch):
+    from forge.db.models import Evidence
+
+    monkeypatch.setenv("FORGE_ROLE", "admin")
+    ev = seeded.query(Evidence).filter(Evidence.stream == "S1_funding").first()
+    assert ev is not None and ev.snippet.startswith("[synthetic demo data]")
+    page = client.get(f"/asset/{ev.asset_id}").text
+    assert "synthetic data</span>" in page

@@ -67,8 +67,10 @@ class S1Client(Protocol):
 class S1FundingStream:
     """Build problem-space queries, fan out via an S1Client, emit DERIVED evidence."""
 
-    def __init__(self, client: S1Client, *, config: dict) -> None:
+    def __init__(self, client: S1Client | None, *, config: dict, public_index=None) -> None:
         self.client = client
+        self.public_index = public_index  # s1_public.PublicFundingIndex (CORDIS), optional
+        self.public_config = dict(config.get("public", {}) or {})
         self.window = int(config.get("funding_window_years", 3))
         self.max_investors = int(config.get("max_investors", 10))
 
@@ -87,6 +89,13 @@ class S1FundingStream:
 
         years = self._years(as_of_year)
         combined = " ".join(q.query for q in queries)
+        if self.public_index is not None:
+            from .s1_public import public_funding_signals
+
+            result.sub_signals.extend(public_funding_signals(
+                self.public_index, combined, years=years, config=self.public_config, stream=STREAM))
+        if self.client is None:
+            return result
         search = self.client.search_funding(combined, years=years)
 
         # The provenance reflects the client: licensed Dealroom, or the synthetic
@@ -95,11 +104,13 @@ class S1FundingStream:
         licence = getattr(self.client, "licence", Licence.licensed_dealroom)
 
         money_m = search.total_amount_eur / 1e6
+        # Mock figures say so wherever they travel (brief, score rationale, LLM synthesis).
+        tag = "[synthetic demo data] " if licence == Licence.synthetic else ""
         funding_ev = EvidenceRecord(
             stream=STREAM,
             match_strength=1.0,
             snippet=(
-                f"€{money_m:.1f}M total funding across {search.round_count} rounds "
+                f"{tag}€{money_m:.1f}M total funding across {search.round_count} rounds "
                 f"({years[0]}-{years[-1]})"
             ),
             source=SourceSpec(source_type, licence, f"{source_type}:funding:{combined}"),
@@ -108,7 +119,7 @@ class S1FundingStream:
             SubSignal(
                 "funding_momentum",
                 float(search.total_amount_eur),
-                f"€{money_m:.1f}M across {search.round_count} rounds",
+                f"{tag}€{money_m:.1f}M across {search.round_count} rounds",
                 [funding_ev],
             )
         )
@@ -118,7 +129,7 @@ class S1FundingStream:
             inv_ev = EvidenceRecord(
                 stream=STREAM,
                 match_strength=1.0,
-                snippet="Active investors: " + ", ".join(investors),
+                snippet=f"{tag}Active investors: " + ", ".join(investors),
                 source=SourceSpec(
                     source_type, licence, f"{source_type}:investors:{combined}"
                 ),
@@ -127,7 +138,7 @@ class S1FundingStream:
                 SubSignal(
                     "notable_investors",
                     float(len(investors)),
-                    "investors: " + ", ".join(investors),
+                    f"{tag}investors: " + ", ".join(investors),
                     [inv_ev],
                 )
             )
@@ -217,3 +228,153 @@ class DealroomS1Client:
         if resp.status != 200:
             raise RuntimeError(f"Dealroom error: HTTP {resp.status}")
         return parse_funding(resp.body)
+
+
+# -- Crunchbase through an Apify scraper actor ----------------------------------
+APIFY_TOKEN_ENV = "FORGE_APIFY_TOKEN"
+APIFY_RUN_URL = "https://api.apify.com/v2/acts/{actor}/run-sync-get-dataset-items"
+
+
+def _first_key(item: dict, *keys: str):
+    for k in keys:
+        cur = item
+        for part in k.split("."):
+            cur = cur.get(part) if isinstance(cur, dict) else None
+        if cur not in (None, "", [], {}):
+            return cur
+    return None
+
+
+def _amount(value) -> tuple[float | None, str]:
+    """(amount, currency) from 5000000, "$5M", "€1.2B", {"value": 5e6, "currency": "USD"}."""
+    if isinstance(value, dict):
+        amount = _first_key(value, "value_usd", "value", "amount")
+        cur = "USD" if "value_usd" in value else str(value.get("currency") or "USD")
+        a, _ = _amount(amount)
+        return a, cur.upper()
+    if isinstance(value, (int, float)):
+        return float(value), "USD"
+    if not isinstance(value, str):
+        return None, "USD"
+    import re as _re
+
+    s = value.strip().upper()
+    cur = "EUR" if ("€" in s or "EUR" in s) else "GBP" if ("£" in s or "GBP" in s) else "USD"
+    m = _re.search(r"(\d[\d,]*(?:\.\d+)?)\s*([KMB])?", s.replace(" ", ""))
+    if not m:
+        return None, cur
+    n = float(m.group(1).replace(",", ""))
+    n *= {"K": 1e3, "M": 1e6, "B": 1e9}.get(m.group(2) or "", 1)
+    return n, cur
+
+
+def _year(value) -> int | None:
+    import re as _re
+
+    m = _re.search(r"(19|20)\d\d", str(value or ""))
+    return int(m.group(0)) if m else None
+
+
+def _names(value) -> list[str]:
+    if isinstance(value, str):
+        return [v.strip() for v in value.split(",") if v.strip()]
+    out = []
+    for v in value or []:
+        name = v if isinstance(v, str) else _first_key(v, "name", "value", "investor_name", "identifier.value", "title")
+        if name:
+            out.append(str(name).strip())
+    return out
+
+
+def parse_crunchbase_items(items: list, *, years: list[int], fx: dict[str, float]) -> FundingSearch:
+    """Aggregate scraped Crunchbase items (rounds, or companies with their rounds).
+
+    Actors differ in shape, so keys are matched tolerantly. Items without a
+    usable amount or outside the year window are ignored, never guessed.
+    """
+    rounds: list[FundingRound] = []
+
+    def add(org, amount_raw, date_raw, investors_raw):
+        amount, cur = _amount(amount_raw)
+        year = _year(date_raw)
+        if amount is None or year is None or year not in years:
+            return
+        rate = fx.get(cur, fx.get("USD", 1.0)) if cur != "EUR" else 1.0
+        rounds.append(FundingRound(org=str(org or ""), amount_eur=amount * rate, year=year,
+                                   investors=_names(investors_raw)))
+
+    for it in items or []:
+        if not isinstance(it, dict):
+            continue
+        org = _first_key(it, "funded_organization_identifier.value", "organization_name", "company_name",
+                         "organization", "name")
+        nested = _first_key(it, "funding_rounds", "fundingRounds", "rounds")
+        if isinstance(nested, list):
+            for r in nested:
+                if isinstance(r, dict):
+                    add(org, _first_key(r, "money_raised", "moneyRaised", "amount", "raised_amount"),
+                        _first_key(r, "announced_on", "announcedOn", "date"),
+                        _first_key(r, "investor_identifiers", "investors", "lead_investors"))
+            continue
+        add(org, _first_key(it, "money_raised", "moneyRaised", "amount", "raised_amount",
+                            "last_funding_amount", "lastFundingAmount"),
+            _first_key(it, "announced_on", "announcedOn", "date", "last_funding_at", "lastFundingDate"),
+            _first_key(it, "investor_identifiers", "investors", "lead_investors", "leadInvestors"))
+
+    investors: list[str] = []
+    for r in rounds:
+        for inv in r.investors:
+            if inv not in investors:
+                investors.append(inv)
+    return FundingSearch(total_amount_eur=sum(r.amount_eur or 0 for r in rounds), round_count=len(rounds),
+                         investors=investors, rounds=rounds)
+
+
+class ApifyCrunchbaseS1Client:
+    """S1Client reading Crunchbase rounds through an Apify scraper actor.
+
+    Crunchbase forbids scraping in its terms; this client exists because the
+    organisation chose to accept that risk, and it only runs when
+    ``FORGE_APIFY_TOKEN`` and an actor are configured. Like Dealroom, only the
+    aggregates leave this class (licence ``licensed_crunchbase``).
+    """
+
+    source_type = "crunchbase:apify"
+    licence = Licence.licensed_crunchbase
+
+    def __init__(self, transport, *, config: dict, token: str | None = None) -> None:
+        self._transport = transport
+        self._cfg = dict(config)
+        self._token = token if token is not None else os.environ.get(APIFY_TOKEN_ENV)
+        if not self._cfg.get("actor"):
+            raise RuntimeError("set s1_funding.crunchbase_apify.actor in config/streams.yaml")
+
+    def _input(self, query: str) -> dict:
+        def fill(v):
+            if isinstance(v, str):
+                return v.replace("{query}", query)
+            if isinstance(v, dict):
+                return {k: fill(x) for k, x in v.items()}
+            if isinstance(v, list):
+                return [fill(x) for x in v]
+            return v
+
+        return fill(self._cfg.get("input") or {"searchQuery": "{query}"})
+
+    def search_funding(self, query: str, *, years: list[int]) -> FundingSearch:
+        if not self._token:
+            raise RuntimeError(f"missing Apify token: set {APIFY_TOKEN_ENV}")
+        import urllib.parse
+
+        actor = urllib.parse.quote(str(self._cfg["actor"]).replace("/", "~"), safe="~")
+        url = APIFY_RUN_URL.format(actor=actor) + f"?limit={int(self._cfg.get('max_items', 50))}"
+        resp = self._transport.request(
+            "POST", url,
+            headers={"Authorization": f"Bearer {self._token}", "Content-Type": "application/json"},
+            data=json.dumps(self._input(query)).encode(), timeout=int(self._cfg.get("timeout_seconds", 120)),
+        )
+        if resp.status not in (200, 201):
+            raise RuntimeError(f"Apify error: HTTP {resp.status}")
+        items = json.loads(resp.body or b"[]")
+        fx = {"USD": float(self._cfg.get("usd_to_eur", 0.92)), "GBP": float(self._cfg.get("gbp_to_eur", 1.17))}
+        return parse_crunchbase_items(items if isinstance(items, list) else [], years=years, fx=fx)

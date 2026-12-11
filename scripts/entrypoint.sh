@@ -17,6 +17,12 @@ if [ "${FORGE_AUTO_MIGRATE}" = "1" ]; then
   forge db upgrade
 fi
 
+#   FORGE_PUBLIC_FUNDING=1 -> load the CORDIS open-data export (EU R&I funding) if not loaded yet
+if [ "${FORGE_PUBLIC_FUNDING}" = "1" ] && [ ! -f data/cordis_projects.jsonl.gz ]; then
+  echo "[entrypoint] loading EU public-funding corpus from CORDIS..."
+  forge public-funding load || echo "[entrypoint] CORDIS download failed (continuing without it)"
+fi
+
 if [ "${FORGE_AUTO_SEED}" = "1" ]; then
   echo "[entrypoint] seeding synthetic demo data..."
   forge seed || echo "[entrypoint] seed skipped/failed (continuing)"

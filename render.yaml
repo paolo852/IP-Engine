@@ -22,6 +22,10 @@ services:
         value: "1"
       - key: FORGE_AUTO_SEED
         value: "1"
+      # Download the CORDIS open-data export (EU R&I funding, CC BY) at start-up,
+      # so the S1 public-funding signal uses real data. Best-effort; set "0" to skip.
+      - key: FORGE_PUBLIC_FUNDING
+        value: "1"
       # Role the public UI acts as. 'admin' lets visitors record decisions/outcomes
       # (fine for a synthetic demo); set 'viewer' for a read-only public link.
       - key: FORGE_ROLE

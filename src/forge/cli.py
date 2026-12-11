@@ -434,6 +434,13 @@ def cmd_pipeline(args, session: Session) -> int:
         s1_client = DealroomS1Client(
             UrllibTransport(), base_url=config.streams.section("s1_funding")["base_url"]
         )
+    elif os.environ.get("FORGE_APIFY_TOKEN"):
+        from .connectors.http import UrllibTransport
+        from .streams.s1_funding import ApifyCrunchbaseS1Client
+
+        s1_client = ApifyCrunchbaseS1Client(
+            UrllibTransport(), config=config.streams.section("s1_funding").get("crunchbase_apify") or {}
+        )
 
     pipe = Pipeline(config, provider, s2_client=s2_client, s1_client=s1_client)
     report = pipe.run(session, _asset_ids(session, args))
@@ -559,6 +566,33 @@ def cmd_seed(args, session: Session) -> int:
     for err in report.errors:
         print(f"  ! {err}")
     return 0 if not report.errors else 1
+
+
+def cmd_public_funding(args, session) -> int:
+    """Load the CORDIS open-data project export into the local EU-funding corpus."""
+    import tempfile
+    import urllib.request
+
+    from .config import load_streams_config
+    from .streams.s1_public import read_cordis_export, write_corpus
+
+    cfg = load_streams_config("config/streams.yaml").section("s1_funding").get("public") or {}
+    out = cfg.get("corpus_path", "data/cordis_projects.jsonl.gz")
+    src = args.file
+    if not src:
+        url = args.url or cfg.get("export_url")
+        print(f"downloading {url} ...")
+        tmp = tempfile.NamedTemporaryFile(suffix=".zip", delete=False)
+        with urllib.request.urlopen(url, timeout=300) as resp:  # noqa: S310 - configured official URL
+            while chunk := resp.read(1 << 20):
+                tmp.write(chunk)
+        tmp.close()
+        src = tmp.name
+    projects = read_cordis_export(src)
+    write_corpus(projects, out)
+    eic = sum(1 for p in projects if p.is_eic)
+    print(f"EU public funding corpus: {len(projects)} projects ({eic} EIC) -> {out}")
+    return 0
 
 
 def cmd_serve(args, session) -> int:
@@ -720,6 +754,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--reset", action="store_true",
                    help="delete the demo assets + demo graph first, then rebuild the current demo")
     p.set_defaults(func=cmd_seed)
+
+    p = sub.add_parser("public-funding", help="load CORDIS open data (EU R&I funding) for the S1 public signal")
+    sub_pf = p.add_subparsers(dest="action", required=True)
+    pl = sub_pf.add_parser("load", help="download the official export (or --file a local one)")
+    pl.add_argument("--file", help="a CORDIS projects export: the zip, project.csv or project.json")
+    pl.add_argument("--url", help="override the export URL in config/streams.yaml")
+    pl.set_defaults(func=cmd_public_funding, needs_db=False)
 
     p = sub.add_parser("serve", help="run the demo web UI")
     # Defaults come from the environment so a container can just run `forge serve`.

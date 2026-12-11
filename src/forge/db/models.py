@@ -71,6 +71,9 @@ class Licence(str, enum.Enum):
     synthetic = "synthetic"  # dev/test fixtures (no real data, rule 4)
     licensed_dealroom = "licensed_dealroom"
     licensed_patstat = "licensed_patstat"
+    # Crunchbase rounds read through a third-party scraper: not ours to republish,
+    # so treated exactly like licensed data (derived aggregates only).
+    licensed_crunchbase = "licensed_crunchbase"
 
 
 # Asset fields that assert facts about the world and therefore REQUIRE grounding.
@@ -122,7 +125,7 @@ class Source(Base):
     )
 
     def is_licensed(self) -> bool:
-        return self.licence in (Licence.licensed_dealroom, Licence.licensed_patstat)
+        return self.licence.value.startswith("licensed_")
 
 
 class Asset(Base):

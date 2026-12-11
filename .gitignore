@@ -20,3 +20,6 @@ htmlcov/
 # Secrets / local config
 .env
 .env.local
+
+# Downloaded open-data corpora (rebuilt by `forge public-funding load`)
+data/cordis_projects.jsonl.gz
