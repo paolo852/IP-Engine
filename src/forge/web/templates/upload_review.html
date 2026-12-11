@@ -4,7 +4,7 @@
 <div class="pagehead">
   <div>
     <h2 class="page">Check what was read from {{ filename }}</h2>
-    <p class="kicker">Classified as <b>{{ reading.classified_as }}</b> ({{ reading.reasons | join(', ') }}). Nothing is saved until you confirm. Fields left as read point to the file; anything you type or correct is recorded as entered by you.</p>
+    <p class="kicker">Classified as <b>{{ reading.classified_as }}</b> ({{ reading.reasons | join(', ') }}){% if reading.llm and reading.llm.used and reading.asset_type != 'patent' %}; type suggested: <b>{{ reading.asset_type.replace('_', ' ') }}</b>{% endif %}. Nothing is saved until you confirm. Fields left as read point to the file; anything you type or correct is recorded as entered by you.</p>
   </div>
 </div>
 
@@ -19,6 +19,21 @@
       <form method="post" action="/ingest-epo" style="margin:0"><input type="hidden" name="refs" value="{{ matches.epo_ref }}">
         <button type="submit" class="btn-sm" data-busy="Fetching from EPO…">Load {{ matches.epo_ref }} from EPO instead</button></form>
     {% else %}<span class="src">EPO is not configured here (FORGE_EPO_OPS_KEY): use the fields below.</span>{% endif %}
+  </div></div>
+{% endif %}
+
+{% set llm = reading.llm or {} %}
+{% if reading.asset_type != 'patent' %}
+  <div class="panel" style="margin-bottom:16px"><div class="pb">
+    {% if llm.used %}
+      <b>Fields read by the LLM{% if llm.model %} ({{ llm.model }}){% endif %}.</b>
+      <span class="src">Each value comes with a quote that was checked against the document; values whose quote is not in the file were dropped. The LLM never estimates TRL. Check them before saving.</span>
+      {% if llm.project %}<p class="src" style="margin:8px 0 0">Project: <b>{{ llm.project.value }}</b> — “{{ llm.project.quote }}”</p>{% endif %}
+      {% if llm.dropped %}<details style="margin-top:8px"><summary class="src">{{ llm.dropped | length }} value{{ 's' if llm.dropped | length != 1 else '' }} dropped as ungrounded</summary>
+        <ul class="src">{% for d in llm.dropped %}<li>{{ d }}</li>{% endfor %}</ul></details>{% endif %}
+    {% else %}
+      <b>Fields read from the document's headings only.</b> <span class="src">{{ llm.note or 'LLM extraction not available.' }}</span>
+    {% endif %}
   </div></div>
 {% endif %}
 
@@ -46,7 +61,7 @@
       <div class="panel"><div class="pb">
         <label for="f-type">Type</label>
         <select id="f-type" name="asset_type">{% for t in asset_types %}<option value="{{ t }}" {{ 'selected' if t == reading.asset_type else '' }}>{{ t.replace('_', ' ') }}</option>{% endfor %}</select>
-        {% for name in DATE_FIELDS %}
+        {% for name in DATE_FIELDS if (name != 'end_date') == (reading.asset_type == 'patent') or name == 'publication_date' %}
           {% set f = reading.found.get(name) %}
           <label for="f-{{ name }}">{{ LABELS[name] }} <span class="hint">· {% if f %}{{ f.how }}{% else %}not found{% endif %}</span></label>
           <input type="date" id="f-{{ name }}" name="{{ name }}" value="{{ values.get(name, '') }}">

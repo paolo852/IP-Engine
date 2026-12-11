@@ -944,3 +944,91 @@ def test_upload_review_cannot_be_forged(client, session, monkeypatch):
     from forge.db.models import Asset
 
     assert session.query(Asset).count() == 0
+
+
+_THESIS_DOC = (
+    "Doctoral thesis — Synthetic University, Department of Chemistry\n"
+    "Low-temperature catalysts for green ammonia\n"
+    "Author: Elena Russo\n"
+    "Project AMMO-LT, ended 30 June 2022. The results are owned by Synthetic University.\n\n"
+    "Abstract\nA ruthenium-free catalyst converts nitrogen to ammonia at 250 °C.\n"
+).encode("utf-8")
+
+
+class _FakeDocLLM:
+    model = "fake-model"
+
+    def complete(self, system, user, *, json_schema=None, max_tokens=None):
+        import json as _json
+
+        from forge.llm.provider import LLMResponse
+
+        return LLMResponse(model="fake-model", usage={}, text=_json.dumps({
+            "inventors": {"value": ["Elena Russo"], "quote": "Author: Elena Russo"},
+            "owners": {"value": ["Synthetic University"], "quote": "owned by Synthetic University"},
+            "end_date": {"value": "2022-06-30", "quote": "ended 30 June 2022"},
+            "asset_type": {"value": "thesis", "quote": "Doctoral thesis"},
+            "project": {"value": "AMMO-LT", "quote": "Project AMMO-LT"},
+            "co_owners": {"value": ["Invented Partner GmbH"], "quote": "co-owned by Invented Partner GmbH"},
+        }))
+
+
+def test_thesis_upload_uses_the_llm_and_grounds_each_value_to_its_quote(client, session, monkeypatch):
+    from forge.db.models import Asset
+    from forge.web import adding
+
+    monkeypatch.setenv("FORGE_ROLE", "admin")
+    monkeypatch.setattr(adding, "document_llm", lambda config_dir, gov: (_FakeDocLLM(), ""))
+    page, r = _review_and_save(client, "thesis.txt", _THESIS_DOC)
+    assert "Fields read by the LLM (fake-model)" in page.text
+    assert "Project: <b>AMMO-LT</b>" in page.text
+    assert "co_owners: quote not found" in page.text  # the invented partner is dropped
+    assert 'value="thesis" selected' in page.text
+    assert "Project end date" in page.text and "Grant date" not in page.text
+    assert r.status_code == 303
+    asset = session.query(Asset).one()
+    assert asset.asset_type.value == "thesis"
+    assert asset.inventors == ["Elena Russo"] and asset.owners == ["Synthetic University"]
+    assert asset.co_owners in (None, [])
+    assert asset.key_dates == {"end_date": "2022-06-30"}
+    notes = {p.field_name: p for p in asset.provenance}
+    assert notes["owners"].source.source_type == "upload"
+    assert "LLM (fake-model)" in notes["owners"].note and "owned by Synthetic University" in notes["owners"].note
+    assert "ended 30 June 2022" in notes["key_dates"].note
+
+
+def test_deliverable_upload_without_llm_key_says_so_and_still_works(client, session, monkeypatch):
+    monkeypatch.setenv("FORGE_ROLE", "admin")
+    monkeypatch.delenv("FORGE_LLM_API_KEY", raising=False)
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    page, r = _review_and_save(client, "deliverable.txt", _RESULT_DOC)
+    assert "headings only" in page.text and "FORGE_LLM_API_KEY" in page.text
+    assert "project end date" in page.text  # flagged as missing, with why
+    assert r.status_code == 303
+
+
+def test_llm_failure_never_blocks_the_upload(client, session, monkeypatch):
+    from forge.web import adding
+
+    class Boom:
+        def complete(self, *a, **k):
+            raise TimeoutError("slow")
+
+    monkeypatch.setenv("FORGE_ROLE", "admin")
+    monkeypatch.setattr(adding, "document_llm", lambda config_dir, gov: (Boom(), ""))
+    page, r = _review_and_save(client, "deliverable.txt", _RESULT_DOC)
+    assert "LLM call failed (TimeoutError)" in page.text
+    assert r.status_code == 303
+
+
+def test_patent_upload_never_calls_the_llm(client, session, monkeypatch):
+    from forge.web import adding
+
+    class Never:
+        def complete(self, *a, **k):
+            raise AssertionError("patents are read by INID rules")
+
+    monkeypatch.setenv("FORGE_ROLE", "admin")
+    monkeypatch.setattr(adding, "document_llm", lambda config_dir, gov: (Never(), ""))
+    page, r = _review_and_save(client, "ep.txt", _EP_DOC)
+    assert r.status_code == 303 and "Fields read by the LLM" not in page.text

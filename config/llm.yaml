@@ -14,3 +14,9 @@ max_tokens: 4096
 # Adaptive thinking is a 4.6+ feature — keep it off on Haiku 4.5 (would 400).
 # Turn it back on if you switch model to claude-opus-4-8 / claude-sonnet-4-6.
 adaptive_thinking: false
+
+# Upload of deliverables, theses and project results: the LLM reads the fields a
+# patent carries under INID codes (title, authors, owners, dates, type). Every value
+# must quote the document verbatim or it is dropped; nothing is saved before review.
+document_extraction:
+  max_chars: 30000   # first part of the document sent to the model

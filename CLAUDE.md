@@ -255,6 +255,10 @@ New capability — need-matching, graph, routing:
   page (INID codes, publication number, kind code) and shows a review page before saving: fields
   left as read are grounded to the file with their snippet, typed ones to the reviewer; a named
   publication number offers the EPO record or flags the asset already in the portfolio. Done.
+- **T23** LLM reading of deliverables / theses / project results at upload (patents stay on INID rules):
+  every value must quote the document verbatim (names in the quote, year in the quote, title/abstract
+  copied) or it is dropped and listed; no TRL, no contact details; document fenced as untrusted; EU-hosting
+  policy checked; no key → headings only, said on the page. Feeds the same review page. Done.
 ---
 ## 9. Test fixtures
 Public patent **US10041971B2** (diamond NV-centre scanning sensor) is the standard
