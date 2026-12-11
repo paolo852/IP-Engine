@@ -99,7 +99,10 @@ def cmd_ingest_epo(args, session: Session) -> int:
 
     settings = OpsSettings.from_config(load_connectors_config("config/connectors.yaml"))
     # The governance policy guards what may be stored (GDPR / rule 4).
-    report = EpoOpsConnector(OpsClient(settings)).run(args.refs, session, policy=args.gov)
+    from .connectors.epo_ops.client import split_references
+
+    report = EpoOpsConnector(OpsClient(settings)).run(split_references(" ".join(args.refs)), session,
+                                                       policy=args.gov)
     print(f"EPO OPS ingest: {report.summary()}")
     for f in report.failed:
         print(f"  FAILED {f.ref} [{f.stage}]: {f.error}")

@@ -68,6 +68,33 @@ class OpsSettings:
         )
 
 
+_REF = re.compile(r"\b([A-Z]{2})[\s.]*(\d(?:[\d.,/ ]*\d)?)(?:[\s.]*([ABCUTWYE][0-9]?))?(?![A-Z0-9])", re.I)
+
+
+def split_references(text: str) -> list[str]:
+    """The patent numbers in what a person typed or pasted, one per number.
+
+    People write "US 2025/0041349 A1", "EP 3 456 789 B1", "US10,041,971B2" or a
+    list separated by commas, semicolons or new lines; each number comes back
+    compact ("US20250041349A1"). Text with no recognisable number is returned
+    as typed, so the error names it.
+    """
+    out: list[str] = []
+    for chunk in re.split(r"[;\n]+|,(?=\s*[A-Za-z])", text or ""):
+        chunk = chunk.strip()
+        if not chunk:
+            continue
+        hits = list(_REF.finditer(chunk))
+        if not hits:
+            out.extend(chunk.split())
+            continue
+        for m in hits:
+            number = re.sub(r"[\s.,/]", "", m.group(2))
+            out.append(f"{m.group(1).upper()}{number}{(m.group(3) or '').upper()}")
+    seen: set[str] = set()
+    return [r for r in out if not (r in seen or seen.add(r))]
+
+
 class OpsClient:
     def __init__(
         self,
@@ -149,17 +176,24 @@ class OpsClient:
         at the first that isn't a 404. Unparseable input falls back to the
         configured format verbatim.
         """
-        s = ref.strip().upper().replace(" ", "").replace(",", "")
+        s = re.sub(r"[\s,./-]", "", ref.strip().upper())
         m = re.match(r"^([A-Z]{2})([0-9]+)([A-Z][0-9]?)?$", s)
         if not m:
             return [(self.settings.reference_format, s)]
         cc, num, kind = m.group(1), m.group(2), m.group(3)
+        numbers = [num]
+        # US pre-grant publications are printed "2025/0041349" (year + 7 digits)
+        # but EPO stores them as year + 6 digits (US2025041349).
+        if cc == "US" and len(num) == 11 and num[:2] in ("19", "20") and num[4] == "0":
+            numbers.insert(0, num[:4] + num[5:])
         cands: list[tuple[str, str]] = []
-        if kind:
-            cands.append(("epodoc", f"{cc}{num}{kind}"))
-            cands.append(("docdb", f"{cc}.{num}.{kind}"))
-        cands.append(("epodoc", f"{cc}{num}"))
-        cands.append(("docdb", f"{cc}.{num}"))
+        for n in numbers:
+            if kind:
+                cands.append(("epodoc", f"{cc}{n}{kind}"))
+                cands.append(("docdb", f"{cc}.{n}.{kind}"))
+        for n in numbers:
+            cands.append(("epodoc", f"{cc}{n}"))
+            cands.append(("docdb", f"{cc}.{n}"))
         seen: set[tuple[str, str]] = set()
         return [c for c in cands if not (c in seen or seen.add(c))]
 

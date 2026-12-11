@@ -331,7 +331,9 @@ def create_app(
 
         from urllib.parse import quote
 
-        ref_list = [r for r in refs.replace(",", " ").split() if r]
+        from ..connectors.epo_ops.client import split_references
+
+        ref_list = split_references(refs)
         if not ref_list:
             return RedirectResponse(
                 url="/ingest-epo?error=" + quote("enter a patent number (e.g. EP1000000)"),

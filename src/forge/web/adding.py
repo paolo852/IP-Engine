@@ -169,8 +169,11 @@ def existing_matches(session, reading: dict) -> dict:
     pub = (reading["found"].get("publication_number") or {}).get("value")
     if pub:
         bare = re.sub(r"[ABU]\d?$", "", pub)
+        refs = [f"epodoc:{bare}", f"epodoc:{pub}", f"docdb:{bare}"]
+        if re.fullmatch(r"US(19|20)\d\d0\d{6}", bare):  # EPO stores US 2025/0041349 as US2025041349
+            refs.append(f"epodoc:{bare[:6]}{bare[7:]}")
         hit = session.execute(select(FieldProvenance.asset_id).join(Source).where(
-            Source.raw_ref.in_([f"epodoc:{bare}", f"epodoc:{pub}", f"docdb:{bare}"])).limit(1)).first()
+            Source.raw_ref.in_(refs)).limit(1)).first()
         if hit:
             out["same_patent"] = session.get(Asset, hit[0])
         out["publication_number"] = pub

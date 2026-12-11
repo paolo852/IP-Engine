@@ -1032,3 +1032,20 @@ def test_patent_upload_never_calls_the_llm(client, session, monkeypatch):
     monkeypatch.setattr(adding, "document_llm", lambda config_dir, gov: (Never(), ""))
     page, r = _review_and_save(client, "ep.txt", _EP_DOC)
     assert r.status_code == 303 and "Fields read by the LLM" not in page.text
+
+
+def test_ingest_epo_reads_a_number_typed_with_spaces(client, monkeypatch):
+    from forge.connectors.epo_ops import connector as conn_mod
+
+    seen = []
+
+    def fake_run(self, refs, session, policy=None):
+        seen.extend(refs)
+        raise RuntimeError("stop here")
+
+    monkeypatch.setenv("FORGE_ROLE", "admin")
+    monkeypatch.setenv("FORGE_EPO_OPS_KEY", "k")
+    monkeypatch.setenv("FORGE_EPO_OPS_SECRET", "s")
+    monkeypatch.setattr(conn_mod.EpoOpsConnector, "run", fake_run)
+    client.post("/ingest-epo", data={"refs": "US 2025/0041349 A1"}, follow_redirects=False)
+    assert seen == ["US20250041349A1"]

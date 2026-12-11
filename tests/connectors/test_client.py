@@ -121,3 +121,41 @@ def test_throttle_does_not_sleep_on_first_call():
     client._sleep = slept.append
     client._throttle()
     assert slept == []
+
+
+@pytest.mark.parametrize("typed,expected", [
+    ("US 2025/0041349 A1", ["US20250041349A1"]),
+    ("EP 3 456 789 B1", ["EP3456789B1"]),
+    ("US10,041,971B2", ["US10041971B2"]),
+    ("EP1000000 EP2000000", ["EP1000000", "EP2000000"]),
+    ("US 2025/0041349 A1, EP 3 456 789 B1\nWO 2020/123456 A1",
+     ["US20250041349A1", "EP3456789B1", "WO2020123456A1"]),
+    ("ep1000000; EP1000000", ["EP1000000"]),
+    ("hello", ["hello"]),
+    ("   ", []),
+])
+def test_split_references_reads_numbers_as_people_type_them(typed, expected):
+    from forge.connectors.epo_ops.client import split_references
+
+    assert split_references(typed) == expected
+
+
+def test_us_pre_grant_publication_tries_the_epo_six_digit_form_first():
+    client = make_client(FakeTransport([]))
+    cands = client.reference_candidates("US20250041349A1")
+    assert cands[0] == ("epodoc", "US2025041349A1")
+    assert ("docdb", "US.2025041349.A1") in cands
+    assert ("epodoc", "US20250041349A1") in cands  # the printed form is still tried
+    assert client.reference_candidates("US 2025/0041349 A1") == cands
+
+
+def test_us_pre_grant_publication_resolves_via_docdb():
+    transport = FakeTransport(
+        [
+            (AUTH, token_response()),
+            (("GET", "docdb/US.2025041349.A1/biblio"), xml_response("ops_biblio_single.xml")),
+            (("GET", "/biblio"), HttpResponse(404, {}, b"")),
+        ]
+    )
+    raw = make_client(transport).fetch_biblio("US20250041349A1")
+    assert "US.2025041349.A1" in raw.locator
