@@ -186,7 +186,7 @@ def test_add_asset_rejects_restricted_licence(client, session, monkeypatch):
     bad = {**_PATENT_FORM, "licence": "licensed_dealroom"}
     r = client.post("/new", data=bad, follow_redirects=False)
     # Governance (rule 4) bounces it back to the form with an error, nothing stored.
-    assert r.status_code == 303 and r.headers["location"].startswith("/new?error=")
+    assert r.status_code == 303 and r.headers["location"].startswith("/new/form?error=")
     assert "Solid-state lithium battery" not in client.get("/").text
 
 
@@ -208,14 +208,28 @@ _RESULT_DOC = (
 ).encode("utf-8")
 
 
+def _review_and_save(client, name, doc, *, change=None):
+    """Upload -> review page -> save with the fields as read (optionally changed)."""
+    import html as _html
+    import re as _re
+
+    page = client.post("/upload", files={"file": (name, doc, "text/plain")}, data={"licence": "public"})
+    assert page.status_code == 200 and "Save and analyse" in page.text
+    form = {}
+    for m in _re.finditer(r'<input type="(?:hidden|text|date)"[^>]*name="([^"]+)"[^>]*value="([^"]*)"', page.text):
+        form[m.group(1)] = _html.unescape(m.group(2))
+    for m in _re.finditer(r'<textarea[^>]*name="([^"]+)"[^>]*>(.*?)</textarea>', page.text, _re.S):
+        form[m.group(1)] = _html.unescape(m.group(2))
+    sel = _re.search(r'name="asset_type">.*?<option value="([^"]+)" selected', page.text, _re.S)
+    form["asset_type"] = sel.group(1)
+    form["licence"] = "public"
+    form.update(change or {})
+    return page, client.post("/upload/save", data=form, follow_redirects=False)
+
+
 def test_upload_patent_classifies_and_scores(client, session, monkeypatch):
     monkeypatch.setenv("FORGE_ROLE", "admin")
-    r = client.post(
-        "/upload",
-        files={"file": ("patent.txt", _PATENT_DOC, "text/plain")},
-        data={"licence": "public"},
-        follow_redirects=False,
-    )
+    _, r = _review_and_save(client, "patent.txt", _PATENT_DOC)
     assert r.status_code == 303
     loc = r.headers["location"]
     assert loc.startswith("/asset/")
@@ -227,12 +241,7 @@ def test_upload_patent_classifies_and_scores(client, session, monkeypatch):
 
 def test_upload_result_classified_as_unpatented(client, session, monkeypatch):
     monkeypatch.setenv("FORGE_ROLE", "admin")
-    r = client.post(
-        "/upload",
-        files={"file": ("deliverable.txt", _RESULT_DOC, "text/plain")},
-        data={"licence": "public"},
-        follow_redirects=False,
-    )
+    _, r = _review_and_save(client, "deliverable.txt", _RESULT_DOC)
     assert r.status_code == 303
     detail = client.get(r.headers["location"]).text
     assert "project result" in detail            # asset type from classification
@@ -872,3 +881,64 @@ def test_researcher_reports_a_company_and_tto_verifies(client, seeded, monkeypat
     monkeypatch.setenv("FORGE_ROLE", "committee")
     assert client.post(f"/asset/{asset.id}/flow/tie", data={"company": "Y", "track": "customer",
                                                             "how_known": "x"}).status_code == 403
+
+
+
+# -- adding assets: one entry page + upload review ----------------------------------
+_EP_DOC = (
+    "(19) European Patent Office\n(11) EP 3 456 789 B1\n(12) EUROPEAN PATENT SPECIFICATION\n"
+    "(45) Date of publication and mention of the grant of the patent: 14.08.2021\n"
+    "(21) Application number: 17812345.6\n(22) Date of filing: 03.11.2017\n"
+    "(51) Int Cl.: C09D 5/08 (2006.01)\n(73) Proprietor: Synthetic University 20100 Milano (IT)\n"
+    "(72) Inventors:\n• ROSSI, Mario 20100 Milano (IT)\n• NERI, Anna 20121 Milano (IT)\n"
+    "(54) SELF-HEALING COATING FOR OFFSHORE STEEL\n(57) Abstract\n"
+    "A coating with microcapsules repairs scratches in salt water.\n\n"
+    "What is claimed is:\n1. A coating comprising microcapsules of a healing agent.\n"
+).encode("utf-8")
+
+
+def test_add_page_offers_every_way_in(client, session, monkeypatch):
+    monkeypatch.setenv("FORGE_ROLE", "analyst")
+    page = client.get("/new").text
+    for text in ("A published patent number", "A document (PDF or text)", "Many cases at once (CSV)", "Type it in"):
+        assert text in page
+    assert client.get("/new/form").status_code == 200
+    monkeypatch.setenv("FORGE_ROLE", "tto")  # imports, but does not ingest by number or file
+    page = client.get("/new").text
+    assert "Many cases at once" in page and "Type it in" not in page
+    monkeypatch.setenv("FORGE_ROLE", "committee")
+    assert client.get("/new").status_code == 403
+
+
+def test_upload_review_reads_the_front_page_and_grounds_each_field(client, session, monkeypatch):
+    from forge.db.models import Asset
+
+    monkeypatch.setenv("FORGE_ROLE", "admin")
+    monkeypatch.setenv("FORGE_USER", "Giulia Bassi")
+    page, r = _review_and_save(client, "ep.txt", _EP_DOC, change={"fee_status": "paid", "inventors": "ROSSI, Mario"})
+    assert "EP3456789B1" in page.text and "INID (72)" in page.text
+    assert r.status_code == 303 and r.headers["location"].startswith("/asset/")
+    asset = session.query(Asset).one()
+    assert asset.key_dates == {"filing_date": "2017-11-03", "grant_date": "2021-08-14"}
+    assert asset.owners == ["Synthetic University"] and asset.legal_status == "granted"
+    assert asset.classification_codes == ["C09D 5/08"]
+    by_field = {}
+    for p in asset.provenance:
+        by_field.setdefault(p.field_name, set()).add(p.source.source_type)
+    assert by_field["owners"] == {"upload"} and by_field["key_dates"] == {"upload"}
+    assert by_field["fee_status"] == {"manual"}  # typed by the reviewer
+    assert by_field["inventors"] == {"manual"}  # corrected by the reviewer
+    manual = next(p for p in asset.provenance if p.field_name == "fee_status")
+    assert "Giulia Bassi" in manual.source.locator
+    # the same file again: the review warns about the duplicate
+    again = client.post("/upload", files={"file": ("ep.txt", _EP_DOC, "text/plain")}, data={"licence": "public"})
+    assert "already uploaded" in again.text
+
+
+def test_upload_review_cannot_be_forged(client, session, monkeypatch):
+    monkeypatch.setenv("FORGE_ROLE", "admin")
+    _, r = _review_and_save(client, "ep.txt", _EP_DOC, change={"token": "eyJ4IjoxfQ==.deadbeef"})
+    assert r.status_code == 303 and r.headers["location"].startswith("/upload?error=")
+    from forge.db.models import Asset
+
+    assert session.query(Asset).count() == 0

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from datetime import date
 
 from .db.models import AssetType
 
@@ -169,9 +170,11 @@ def _section(text: str, start: re.Pattern) -> str | None:
     capturing = False
     for line in lines:
         if not capturing:
-            if start.search(line):
+            m = start.search(line)
+            if m:
                 capturing = True
-                tail = start.split(line, 1)[-1].strip(" :.-")
+                # "What is claimed is: 1. ..." -> drop the trailing "is:" of the heading
+                tail = re.sub(r"^\s*(is|are)\s*:", "", line[m.end():]).strip(" :.-")
                 if tail and not _HEADINGS.match(tail):
                     out.append(tail)
             continue
@@ -232,3 +235,138 @@ def parse_document(filename: str, raw: bytes) -> ParsedDocument:
     if "title" not in fields and "abstract" not in fields and "claims_or_description" not in fields:
         raise DocumentError("could not extract any title/abstract/description text")
     return ParsedDocument(classification=classification, fields=fields, char_count=len(text))
+
+
+# -- bibliographic data (INID codes, publication number, kind code) ----------
+# A patent front page carries its bibliographic data under standard INID codes
+# (WIPO ST.9): (21) application number, (22) filing date, (30) priority, (43)/(45)
+# publication / grant dates, (51) IPC, (71)/(73) applicant / proprietor, (72)
+# inventors. Each value found is returned WITH the text it was read from, so the
+# review page (and the stored provenance) can show exactly where it came from.
+@dataclass
+class Found:
+    value: object
+    evidence: str  # the snippet of the document the value was read from
+    how: str  # e.g. "INID (72)", "kind code B2"
+
+
+_PUB_NUMBER = re.compile(
+    r"\b(EP|US|WO|DE|GB|FR|IT|CN|JP)\s?((?:\d{4}\s?/\s?\d{5,6})|(?:\d[\d ,.]{4,12}\d))\s?([ABU][1-9]?)\b")
+_INID = re.compile(r"\(\s*(\d{2})\s*\)")  # any INID code ends the previous block
+_MONTHS = {m: i for i, m in enumerate(
+    ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
+_DATE_PATTERNS = [
+    (re.compile(r"\b(\d{1,2})[./](\d{1,2})[./](\d{4})\b"), "dmy"),
+    (re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b"), "ymd"),
+    (re.compile(r"\b([A-Z][a-z]{2})[a-z]*\.?\s+(\d{1,2}),\s*(\d{4})\b"), "mdy"),
+    (re.compile(r"\b(\d{1,2})\s+([A-Z][a-z]{2})[a-z]*\.?\s+(\d{4})\b"), "dmy_text"),
+]
+_IPC = re.compile(r"\b([A-H]\d{2}[A-Z])\s?(\d{1,4}/\d{2,6})\b")
+_NAME_STOP = re.compile(r"\s*(?:\d|\(|,\s*[A-Z]{2}\s*\(|$)")
+
+
+def _first_date(text: str) -> str | None:
+    best = None
+    for pat, kind in _DATE_PATTERNS:
+        m = pat.search(text)
+        if not m or (best and m.start() > best[0]):
+            continue
+        a, b, c = m.groups()
+        try:
+            if kind == "dmy":
+                d = date(int(c), int(b), int(a))
+            elif kind == "ymd":
+                d = date(int(a), int(b), int(c))
+            elif kind == "mdy":
+                d = date(int(c), _MONTHS[a.lower()[:3]], int(b))
+            else:
+                d = date(int(c), _MONTHS[b.lower()[:3]], int(a))
+        except (ValueError, KeyError):
+            continue
+        best = (m.start(), d.isoformat())
+    return best[1] if best else None
+
+
+def _inid_blocks(text: str) -> dict[str, str]:
+    """INID code -> the text that follows it, up to the next INID code (first occurrence)."""
+    marks = list(_INID.finditer(text))
+    out: dict[str, str] = {}
+    for i, m in enumerate(marks):
+        end = marks[i + 1].start() if i + 1 < len(marks) else min(len(text), m.end() + 200)
+        out.setdefault(m.group(1), text[m.end():end].strip()[:400])
+    return out
+
+
+def _names(block: str) -> list[str]:
+    """People / organisations listed in an INID block (one per ';' or line)."""
+    block = re.sub(r"^(inventors?|applicants?|proprietors?|assignees?|patentees?)\s*:?\s*", "",
+                   block.strip(), flags=re.I)
+    names = []
+    for part in re.split(r";|\n", block):
+        part = part.strip(" ,.\t•·*-–")
+        if not part:
+            continue
+        # "ROSSI, Mario 20100 Milano (IT)" -> "ROSSI, Mario"; "Acme Corp, Boston, MA (US)" -> "Acme Corp"
+        bits = [b.strip() for b in part.split(",")]
+        if len(bits) >= 2 and bits[0].isupper() and bits[1] and bits[1][0].isupper() and not bits[1].isupper():
+            name = f"{bits[0]}, {re.split(r'\s+\d|\s*\(', bits[1])[0]}"
+        else:
+            name = re.split(r"\s+\d|\s*\(", bits[0])[0]
+        name = name.strip()
+        if 2 <= len(name) <= 120 and name not in names:
+            names.append(name)
+    return names[:20]
+
+
+def _snip(s: str) -> str:
+    s = " ".join(s.split())
+    return s if len(s) <= 140 else s[:137] + "…"
+
+
+def extract_bibliographic(text: str) -> dict[str, Found]:
+    """Best-effort bibliographic fields of a patent document, each with its evidence.
+
+    Never guesses: a field not found is simply absent, and the person reviewing
+    the upload fills it in (or loads the official record from EPO).
+    """
+    out: dict[str, Found] = {}
+    head = text[:6000]  # bibliographic data sits on the front page
+    m = _PUB_NUMBER.search(head)
+    if m:
+        number = re.sub(r"[\s,./]", "", m.group(2))
+        out["publication_number"] = Found(f"{m.group(1)}{number}{m.group(3)}", _snip(m.group(0)), "patent number")
+        kind = m.group(3)
+        if m.group(1) in ("EP", "US", "DE", "GB", "FR", "IT") and kind.startswith("B"):
+            out["legal_status"] = Found("granted", _snip(m.group(0)), f"kind code {kind}")
+        elif kind.startswith("A"):
+            out["legal_status"] = Found("published application", _snip(m.group(0)), f"kind code {kind}")
+    blocks = _inid_blocks(head)
+    for code, key in (("22", "filing_date"), ("30", "priority_date"), ("43", "publication_date"),
+                      ("45", "grant_date")):
+        if code in blocks:
+            d = _first_date(blocks[code])
+            if d:
+                out[key] = Found(d, _snip(f"({code}) {blocks[code]}"), f"INID ({code})")
+    if "21" in blocks:
+        app_no = re.search(r"[A-Z]{0,2}\s?[\d][\d ./,]{4,}\d", blocks["21"])
+        if app_no:
+            out["application_number"] = Found(" ".join(app_no.group(0).split()), _snip(f"(21) {blocks['21']}"),
+                                              "INID (21)")
+    if "72" in blocks:
+        names = _names(blocks["72"])
+        if names:
+            out["inventors"] = Found(names, _snip(f"(72) {blocks['72']}"), "INID (72)")
+    for code in ("73", "71"):
+        if code in blocks:
+            names = _names(blocks[code])
+            if names:
+                out["owners"] = Found(names, _snip(f"({code}) {blocks[code]}"), f"INID ({code})")
+                break
+    codes = []
+    for mm in _IPC.finditer(blocks.get("51", "") or head):
+        c = f"{mm.group(1)} {mm.group(2)}"
+        if c not in codes:
+            codes.append(c)
+    if codes:
+        out["classification_codes"] = Found(codes[:12], _snip(f"(51) {blocks.get('51', codes[0])}"), "IPC classes")
+    return out

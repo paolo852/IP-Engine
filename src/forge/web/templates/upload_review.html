@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Check the upload — FORGE{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <div>
+    <h2 class="page">Check what was read from {{ filename }}</h2>
+    <p class="kicker">Classified as <b>{{ reading.classified_as }}</b> ({{ reading.reasons | join(', ') }}). Nothing is saved until you confirm. Fields left as read point to the file; anything you type or correct is recorded as entered by you.</p>
+  </div>
+</div>
+
+{% if matches.same_file %}<div class="flash bad">This exact file was already uploaded: <a href="/asset/{{ matches.same_file.id }}">{{ matches.same_file.title }}</a>. Saving again would create a duplicate.</div>{% endif %}
+{% if matches.same_patent %}
+  <div class="flash bad">{{ matches.publication_number }} is already in the portfolio: <a href="/asset/{{ matches.same_patent.id }}">{{ matches.same_patent.title }}</a>.</div>
+{% elif matches.publication_number %}
+  <div class="panel" style="margin-bottom:16px"><div class="pb" style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">
+    <div style="flex:1 1 320px"><b>This document names {{ matches.publication_number }}.</b>
+      <span class="src">The official record from EPO brings inventors, owners, dates and legal status as published, and is the better source.</span></div>
+    {% if has_epo_key %}
+      <form method="post" action="/ingest-epo" style="margin:0"><input type="hidden" name="refs" value="{{ matches.epo_ref }}">
+        <button type="submit" class="btn-sm" data-busy="Fetching from EPO…">Load {{ matches.epo_ref }} from EPO instead</button></form>
+    {% else %}<span class="src">EPO is not configured here (FORGE_EPO_OPS_KEY): use the fields below.</span>{% endif %}
+  </div></div>
+{% endif %}
+
+{% if missing %}<div class="flash" style="background:#fff7e6;border-color:#f5d9a8;color:#7a4b00">Not found in the file — fill in if you know them: {% for m in missing %}<b>{{ LABELS[m].lower() }}</b> ({{ WHY[m] }}){{ '; ' if not loop.last else '' }}{% endfor %}.</div>{% endif %}
+
+<form method="post" action="/upload/save" class="form">
+  <input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="filename" value="{{ filename }}">
+  <div class="cols">
+    <section class="main-col">
+      <div class="panel"><div class="pb">
+        {% for name in ['title', 'abstract', 'claims_or_description'] %}
+          {% set f = reading.found.get(name) %}
+          <label for="f-{{ name }}">{{ LABELS[name] }}{% if name == 'title' %} *{% endif %} <span class="hint">· {{ 'read from the file (' ~ f.how ~ ')' if f else 'not found' }}</span></label>
+          {% if name == 'title' %}<input type="text" id="f-{{ name }}" name="{{ name }}" value="{{ values.get(name, '') }}" required>
+          {% else %}<textarea id="f-{{ name }}" name="{{ name }}" rows="{{ 3 if name == 'abstract' else 5 }}">{{ values.get(name, '') }}</textarea>{% endif %}
+        {% endfor %}
+        {% for name in ['inventors', 'owners', 'co_owners', 'classification_codes'] %}
+          {% set f = reading.found.get(name) %}
+          <label for="f-{{ name }}">{{ LABELS[name] }} <span class="hint">· {% if f %}read from the file ({{ f.how }}): “{{ f.evidence }}”{% else %}not found{% endif %} · separate with ;</span></label>
+          <input type="text" id="f-{{ name }}" name="{{ name }}" value="{{ values.get(name, '') }}">
+        {% endfor %}
+      </div></div>
+    </section>
+    <aside class="side-col">
+      <div class="panel"><div class="pb">
+        <label for="f-type">Type</label>
+        <select id="f-type" name="asset_type">{% for t in asset_types %}<option value="{{ t }}" {{ 'selected' if t == reading.asset_type else '' }}>{{ t.replace('_', ' ') }}</option>{% endfor %}</select>
+        {% for name in DATE_FIELDS %}
+          {% set f = reading.found.get(name) %}
+          <label for="f-{{ name }}">{{ LABELS[name] }} <span class="hint">· {% if f %}{{ f.how }}{% else %}not found{% endif %}</span></label>
+          <input type="date" id="f-{{ name }}" name="{{ name }}" value="{{ values.get(name, '') }}">
+          {% if f %}<div class="src">“{{ f.evidence }}”</div>{% endif %}
+        {% endfor %}
+        {% for name in ['legal_status', 'fee_status'] %}
+          {% set f = reading.found.get(name) %}
+          <label for="f-{{ name }}">{{ LABELS[name] }} <span class="hint">· {% if f %}{{ f.how }}{% else %}not found{% endif %}</span></label>
+          <input type="text" id="f-{{ name }}" name="{{ name }}" value="{{ values.get(name, '') }}" placeholder="{{ 'granted / pending / lapsed' if name == 'legal_status' else 'paid / lapsing / lapsed' }}">
+        {% endfor %}
+        {% if reading.found.get('application_number') %}<p class="src" style="margin:10px 0 0">Application number {{ reading.found.application_number.value }} (INID 21).</p>{% endif %}
+        <label for="f-licence">Data licence</label>
+        <select id="f-licence" name="licence">{% for l in licences %}<option value="{{ l }}" {{ 'selected' if l == licence else '' }}>{{ l }}</option>{% endfor %}</select>
+        {% if mode == 'development' %}<p class="src" style="margin:6px 0 0">Development: public or synthetic documents only.</p>{% endif %}
+      </div></div>
+    </aside>
+  </div>
+  <div class="actions"><button type="submit" data-busy="Saving and analysing…">Save and analyse</button>
+    <a class="btn ghost" href="/upload">Discard</a></div>
+</form>
+{% endblock %}

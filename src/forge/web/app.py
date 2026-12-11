@@ -197,6 +197,18 @@ def create_app(
             session.close()
 
     @app.get("/new", response_class=HTMLResponse)
+    def add_chooser(request: Request) -> HTMLResponse:
+        """One place to add assets: EPO number, a file, a CSV export, or by hand."""
+        principal = _principal()
+        if not _can(principal, "ingest") and not _can(principal, "import_records"):
+            raise HTTPException(status_code=403, detail="role may not add assets")
+        return _TEMPLATES.TemplateResponse(request, "add.html", {
+            "principal": principal, "mode": gov.mode, "nav": "new",
+            "can_ingest": _can(principal, "ingest"), "can_import": _can(principal, "import_records"),
+            "has_epo_key": bool(os.environ.get("FORGE_EPO_OPS_KEY")),
+            "licences": [Licence.public, Licence.free, Licence.synthetic]})
+
+    @app.get("/new/form", response_class=HTMLResponse)
     def new_asset_form(request: Request, error: str | None = None) -> HTMLResponse:
         principal = _principal()
         if not _can(principal, "ingest"):
@@ -206,6 +218,7 @@ def create_app(
             "new.html",
             {
                 "principal": principal,
+                "nav": "new",
                 "mode": gov.mode,
                 "error": error,
                 "asset_types": [t for t in AssetType if t.value not in gov.restricted_asset_types],
@@ -252,11 +265,11 @@ def create_app(
         except (DataProtectionError, GroundingError, GovernanceError, ValueError) as exc:
             session.rollback()
             session.close()
-            return RedirectResponse(url=f"/new?error={quote(str(exc))}", status_code=303)
+            return RedirectResponse(url=f"/new/form?error={quote(str(exc))}", status_code=303)
         except Exception as exc:  # noqa: BLE001 - surface, don't 500 into a blank page
             session.rollback()
             session.close()
-            return RedirectResponse(url=f"/new?error={quote(f'unexpected: {exc}')}", status_code=303)
+            return RedirectResponse(url=f"/new/form?error={quote(f'unexpected: {exc}')}", status_code=303)
 
         score_note = ""
         try:
@@ -278,62 +291,18 @@ def create_app(
             "upload.html",
             {
                 "principal": principal,
+                "nav": "new",
                 "mode": gov.mode,
                 "error": error,
                 "licences": [Licence.public, Licence.free, Licence.synthetic],
             },
         )
 
-    @app.post("/upload")
-    async def upload_document(
-        file: UploadFile = File(...),
-        licence: str = Form("public"),
-    ):
-        principal = _principal()
-        try:
-            authorize(principal, "ingest", gov)
-        except AuthorizationError as exc:
-            raise HTTPException(status_code=403, detail=str(exc))
+    from .adding import register_adding_routes
 
-        from urllib.parse import quote
-
-        raw = await file.read()
-        try:
-            parsed = parse_document(file.filename or "document", raw)
-        except DocumentError as exc:
-            return RedirectResponse(url=f"/upload?error={quote(str(exc))}", status_code=303)
-
-        session = session_factory()
-        score_note = ""
-        try:
-            bundle = _bundle_from_parsed(parsed, file.filename or "document", licence)
-            asset = save_asset(session, bundle, policy=gov)
-            asset_id = asset.id
-        except (DataProtectionError, GroundingError, GovernanceError, ValueError) as exc:
-            session.rollback()
-            session.close()
-            return RedirectResponse(url=f"/upload?error={quote(str(exc))}", status_code=303)
-        except Exception as exc:  # noqa: BLE001 - surface, don't 500 into a blank page
-            session.rollback()
-            session.close()
-            return RedirectResponse(url=f"/upload?error={quote(f'unexpected: {exc}')}", status_code=303)
-
-        # The asset is stored; scoring is best-effort so an LLM/source hiccup never
-        # discards it — land on the asset page with a note if scoring was partial.
-        try:
-            _score_asset(session, [asset_id], config_dir)
-        except Exception as exc:  # noqa: BLE001
-            session.rollback()
-            score_note = f" Scoring incomplete: {exc}."
-        finally:
-            session.close()
-
-        note = quote(
-            f"Classified as {parsed.classification.label} — "
-            f"{', '.join(parsed.classification.reasons[:3])}. "
-            "Fields were auto-extracted; review them below." + score_note
-        )
-        return RedirectResponse(url=f"/asset/{asset_id}?note={note}", status_code=303)
+    register_adding_routes(app, session_factory=session_factory, principal_fn=_principal, gov=gov,
+                           templates=_TEMPLATES, config_dir=config_dir,
+                           score=lambda session, ids: _score_asset(session, ids, config_dir))
 
     @app.get("/ingest-epo", response_class=HTMLResponse)
     def ingest_epo_form(request: Request, error: str | None = None) -> HTMLResponse:
@@ -345,6 +314,7 @@ def create_app(
             "ingest_epo.html",
             {
                 "principal": principal,
+                "nav": "new",
                 "mode": gov.mode,
                 "error": error,
                 "has_key": bool(os.environ.get("FORGE_EPO_OPS_KEY")),

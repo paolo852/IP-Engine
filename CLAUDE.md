@@ -251,6 +251,10 @@ New capability — need-matching, graph, routing:
   while the asset is entering matching). Records a tacit tie signed by the reporter + a weak lead
   on the chosen list (survives re-generation); no personal data; "to verify" until someone else
   (verify_tie) confirms it. Done.
+- **T22** One "Add asset" entry (EPO number · document · CSV · form). Upload reads the patent front
+  page (INID codes, publication number, kind code) and shows a review page before saving: fields
+  left as read are grounded to the file with their snippet, typed ones to the reviewer; a named
+  publication number offers the EPO record or flags the asset already in the portfolio. Done.
 ---
 ## 9. Test fixtures
 Public patent **US10041971B2** (diamond NV-centre scanning sensor) is the standard

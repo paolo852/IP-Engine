@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Add assets — FORGE{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <div>
+    <h2 class="page">Add assets</h2>
+    <p class="kicker">Four ways in, one result: a grounded asset where every field says where it came from. Pick the one that matches what you have.</p>
+  </div>
+</div>
+
+<div class="grid2" style="gap:18px">
+  {% if can_ingest %}
+  <div class="panel">
+    <div class="ph"><h2>A published patent number</h2><span class="aside">best for patents</span></div>
+    <div class="pb">
+      <p class="src" style="margin:0 0 10px">Official data from the EPO register: inventors, owners, dates, legal status and citations, as published.</p>
+      {% if has_epo_key %}
+      <form method="post" action="/ingest-epo" class="inline" style="margin:0">
+        <input type="text" name="refs" placeholder="EP1000000, US10041971" aria-label="Patent numbers" style="flex:1 1 200px">
+        <button type="submit" class="btn-sm" data-busy="Fetching from EPO…">Fetch</button>
+      </form>
+      {% else %}<p class="src" style="margin:0">Not configured here: set FORGE_EPO_OPS_KEY and FORGE_EPO_OPS_SECRET (free EPO account). <a href="/ingest-epo">Details</a></p>{% endif %}
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="ph"><h2>A document (PDF or text)</h2><span class="aside">patent, paper, deliverable, thesis</span></div>
+    <div class="pb">
+      <p class="src" style="margin:0 0 10px">The system reads it, says what it found and where, and you check every field before saving. If it names a published patent, it offers the EPO record instead.</p>
+      <form method="post" action="/upload" enctype="multipart/form-data" class="inline" style="margin:0">
+        <input type="file" name="file" accept=".pdf,.txt,.md,.text" required aria-label="Document" style="flex:1 1 200px">
+        <select name="licence" aria-label="Licence">{% for l in licences %}<option value="{{ l.value }}" {{ 'selected' if l.value == 'public' else '' }}>{{ l.value }}</option>{% endfor %}</select>
+        <button type="submit" class="btn-sm" data-busy="Reading the document…">Read</button>
+      </form>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if can_import %}
+  <div class="panel">
+    <div class="ph"><h2>Many cases at once (CSV)</h2><span class="aside">export of your IP system</span></div>
+    <div class="pb">
+      <p class="src" style="margin:0 0 10px">The portfolio export of your IP-management system, or your contracts register for the company graph. Every row is checked before import; re-importing updates.</p>
+      <a class="btn btn-sm ghost" href="/import">Import a CSV</a>
+      <a class="btn btn-sm ghost" href="/import?kind=relationships">Import company ties</a>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if can_ingest %}
+  <div class="panel">
+    <div class="ph"><h2>Type it in</h2><span class="aside">when there is no file</span></div>
+    <div class="pb">
+      <p class="src" style="margin:0 0 10px">A form for title, text, status and dates, grounded to the reference you give (a URL or a case number).</p>
+      <a class="btn btn-sm ghost" href="/new/form">Open the form</a>
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% if mode == 'development' %}<p class="src" style="margin-top:16px">Development mode: only public, free or synthetic data. Real portfolios and disclosures enter only in production_eu, under GDPR / EU-hosting protocols.</p>{% endif %}
+{% endblock %}

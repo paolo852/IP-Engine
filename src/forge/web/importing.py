@@ -37,7 +37,7 @@ def register_import_routes(app: FastAPI, *, session_factory, principal_fn, gov, 
 
     def _page(request, principal, **kw):
         return templates.TemplateResponse(request, "import.html", dict(
-            principal=principal, mode=gov.mode, nav="import", KINDS=KIND_LABELS, licences=_licences(), **kw))
+            principal=principal, mode=gov.mode, nav="new", KINDS=KIND_LABELS, licences=_licences(), **kw))
 
     def _preview(session, kind, raw, filename, licence):
         if kind not in KINDS:
