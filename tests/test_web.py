@@ -659,8 +659,10 @@ def test_snooze_and_bring_back_over_http(client, seeded, monkeypatch):
 def test_start_screen_choice_is_a_cookie(client, seeded):
     r = client.post("/start-screen", data={"choice": "portfolio"}, follow_redirects=False)
     assert r.status_code == 303 and "forge_start=portfolio" in r.headers["set-cookie"]
+    client.cookies.clear()
     client.cookies.set("forge_start", "portfolio")
     assert client.get("/", follow_redirects=False).headers["location"] == "/portfolio"
+    client.cookies.clear()
     client.cookies.set("forge_start", "board")
     assert client.get("/", follow_redirects=False).headers["location"] == "/board"
     assert client.post("/start-screen", data={"choice": "x"}).status_code == 400

@@ -309,7 +309,8 @@ def _names(block: str) -> list[str]:
         # "ROSSI, Mario 20100 Milano (IT)" -> "ROSSI, Mario"; "Acme Corp, Boston, MA (US)" -> "Acme Corp"
         bits = [b.strip() for b in part.split(",")]
         if len(bits) >= 2 and bits[0].isupper() and bits[1] and bits[1][0].isupper() and not bits[1].isupper():
-            name = f"{bits[0]}, {re.split(r'\s+\d|\s*\(', bits[1])[0]}"
+            given = re.split(r"\s+\d|\s*\(", bits[1])[0]
+            name = f"{bits[0]}, {given}"
         else:
             name = re.split(r"\s+\d|\s*\(", bits[0])[0]
         name = name.strip()
