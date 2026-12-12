@@ -513,17 +513,6 @@ def build_stream_clients(config_dir: str = "config"):
             s1_client = DealroomS1Client(UrllibTransport(), base_url=base_url)
         except Exception:  # noqa: BLE001 - S1 is optional/licensed
             s1_client = None
-    elif os.environ.get("FORGE_APIFY_TOKEN"):
-        try:
-            from .config import load_streams_config
-            from .connectors.http import UrllibTransport
-            from .streams.s1_funding import ApifyCrunchbaseS1Client
-
-            cb = load_streams_config(f"{config_dir}/streams.yaml").section("s1_funding").get(
-                "crunchbase_apify") or {}
-            s1_client = ApifyCrunchbaseS1Client(UrllibTransport(), config=cb)
-        except Exception:  # noqa: BLE001 - optional; never block scoring
-            s1_client = None
     else:
         # No Dealroom licence -> run S1 on the synthetic mock by default (E5), so
         # the funding stream contributes a (clearly synthetic) signal out of the box.

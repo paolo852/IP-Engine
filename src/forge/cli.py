@@ -434,13 +434,6 @@ def cmd_pipeline(args, session: Session) -> int:
         s1_client = DealroomS1Client(
             UrllibTransport(), base_url=config.streams.section("s1_funding")["base_url"]
         )
-    elif os.environ.get("FORGE_APIFY_TOKEN"):
-        from .connectors.http import UrllibTransport
-        from .streams.s1_funding import ApifyCrunchbaseS1Client
-
-        s1_client = ApifyCrunchbaseS1Client(
-            UrllibTransport(), config=config.streams.section("s1_funding").get("crunchbase_apify") or {}
-        )
 
     pipe = Pipeline(config, provider, s2_client=s2_client, s1_client=s1_client)
     report = pipe.run(session, _asset_ids(session, args))

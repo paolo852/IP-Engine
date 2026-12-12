@@ -71,8 +71,8 @@ class Licence(str, enum.Enum):
     synthetic = "synthetic"  # dev/test fixtures (no real data, rule 4)
     licensed_dealroom = "licensed_dealroom"
     licensed_patstat = "licensed_patstat"
-    # Crunchbase rounds read through a third-party scraper: not ours to republish,
-    # so treated exactly like licensed data (derived aggregates only).
+    # Reserved (migration 0021) for Crunchbase data; the scraper route was switched
+    # off. Treated exactly like licensed data (derived aggregates only).
     licensed_crunchbase = "licensed_crunchbase"
 
 

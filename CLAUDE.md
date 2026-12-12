@@ -262,8 +262,8 @@ New capability — need-matching, graph, routing:
 - **T24** S1 without a Dealroom licence: (a) EU public R&I funding from the CORDIS open-data export
   (`forge public-funding load`, CC BY) → `public_funding_eu` / `eic_funding_eu`, one linked evidence per
   project, own corroboration indicator (agrees only when strong) and own market_pull weight — never added
-  to private capital; (b) optional Crunchbase rounds via an Apify actor (FORGE_APIFY_TOKEN; against
-  Crunchbase's ToS — the organisation's call), licence `licensed_crunchbase`, aggregates only; (c) mock
+  to private capital; (b) the Crunchbase-via-Apify route was built and then switched off (ToS risk);
+  licence class `licensed_crunchbase` stays reserved; (c) mock
   funding labelled "synthetic demo data" everywhere it travels. Done.
 ---
 ## 9. Test fixtures
