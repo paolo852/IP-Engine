@@ -360,7 +360,10 @@ Production track (reliability plan, "before any real data"):
   shortened, a window ending earlier "not measurable" (never zero); POSITIVE-ONLY: zero tenders adds nothing to
   market_pull, never lowers stream coverage, indicator public_demand "none — not evidence against"; own weight in
   market_pull (procurement_weight / procurement_reference); replayed as of the cut-off with each notice in the ledger.
-  (b) EEN technology requests: no public API or reuse terms → no connector; the TTO enters relevant requests as Needs.
+  (b) EEN technology requests: no public API or reuse terms → no connector; the TTO enters relevant requests as Needs
+  with source `een_request` (profile reference required, validated on entry); /usefulness shows, per Need source,
+  validated Needs that reached a decided direction or beyond (Wilson). Public company registers checked, not built
+  (no activity description to match on, licence not confirmed — see docs/reliability-plan.md).
 ---
 ## 9. Test fixtures
 Public patent **US10041971B2** (diamond NV-centre scanning sensor) is the standard

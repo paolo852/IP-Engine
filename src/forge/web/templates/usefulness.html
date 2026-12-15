@@ -25,6 +25,10 @@
     "need confirmed". {{ u.companies_note }}</p>
   <p style="font-size:13px;margin:6px 0 0">Matching Workspace — matches that reached a decided direction or beyond:
     Engine-proposed {{ u.matches.engine.text() }} · person-proposed {{ u.matches.person.text() }}</p>
+  {% if u.need_sources %}
+  <p style="font-size:13px;margin:6px 0 0">Needs by where they came from — validated Needs that led to a decided direction or beyond:
+    {% for src, row in u.need_sources.items() %}{{ NEED_SOURCES.get(src, src) }} ({{ row.needs }}) {{ row.solved.text() }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+  {% endif %}
 </div>
 
 <div class="card" id="applications">

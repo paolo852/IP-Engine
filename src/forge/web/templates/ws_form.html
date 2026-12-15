@@ -14,6 +14,8 @@
   {% if not partner %}
   <label>Where it came from</label>
   <select name="source">{% for k, v in NEED_SOURCES.items() if k != 'ai_draft' %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+  <label>EEN profile reference <span class="hint">(only for an EEN technology request, e.g. TRDE20240312001 — copy the problem from the profile, company left unnamed if the profile is anonymous)</span></label>
+  <input name="source_ref" maxlength="64">
   <label>Company <span class="hint">(from the relationship graph, or type a name below)</span></label>
   <select name="company_id"><option value="">—</option>{% for c in companies %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select>
   {% endif %}

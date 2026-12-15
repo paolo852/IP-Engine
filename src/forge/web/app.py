@@ -308,6 +308,7 @@ def create_app(
     def usefulness_page(request: Request) -> HTMLResponse:
         """T32: is the Engine useful in ordinary use? Report only, from kept records."""
         from ..usefulness import usefulness_from_dir
+        from ..workspace import NEED_SOURCES
 
         principal = _principal()
         session = session_factory()
@@ -315,7 +316,8 @@ def create_app(
             u = usefulness_from_dir(session, config_dir)
             return _TEMPLATES.TemplateResponse(
                 request, "usefulness.html",
-                {"u": u, "principal": principal, "mode": gov.mode, "nav": "usefulness"})
+                {"u": u, "principal": principal, "mode": gov.mode, "nav": "usefulness",
+                 "NEED_SOURCES": NEED_SOURCES})
         finally:
             session.close()
 

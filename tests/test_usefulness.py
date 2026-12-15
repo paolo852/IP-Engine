@@ -273,6 +273,7 @@ def test_usefulness_page_and_json(client, seeded):
     j = client.get("/usefulness.json").json()
     assert {"companies", "applications", "diagnosis", "ranking", "speed"} <= set(j)
     assert j["confidence"] == CFG["confidence"]
+    assert "Needs by where they came from" in r.text  # the demo has partner and interview Needs
 
 
 def test_cli_usefulness_and_recalibrate(session, capsys):
@@ -286,3 +287,27 @@ def test_cli_usefulness_and_recalibrate(session, capsys):
     assert '"ranking"' in capsys.readouterr().out
     assert main(["recalibrate"]) == 0
     assert "usefulness numbers stored" in capsys.readouterr().out
+
+
+def test_een_requests_need_their_reference_and_are_measured_by_source(session):
+    import pytest as _pt
+
+    from forge.workspace import WorkspaceError, create_capability, create_need, move_match, propose_match
+
+    with _pt.raises(WorkspaceError, match="profile reference"):
+        create_need(session, title="Leak sensing", problem="we need to detect H2 leaks early",
+                    source="een_request", entered_by="ana")
+    een = create_need(session, title="Leak sensing", problem="we need to detect H2 leaks early",
+                      source="een_request", source_ref=" TRDE20240312001 ", entered_by="ana")
+    assert een.status == "validated" and een.source_ref == "TRDE20240312001"
+    other = create_need(session, title="Cooling", problem="cabinets overheat", source="interview", entered_by="ana")
+    cap = create_capability(session, title="Printed H2 sensor", description="detects hydrogen leaks",
+                            kind="result", opened_by="ana")
+    m = propose_match(session, een, cap, proposed_by="ana")
+    move_match(session, m, "in_dialogue", actor="ana")
+    move_match(session, m, "direction_decided", actor="ana", text="pilot at the company")
+    propose_match(session, other, cap, proposed_by="ana")
+    ns = _measure(session).need_sources
+    assert ns["een_request"]["needs"] == 1 and ns["een_request"]["solved"].k == 1
+    assert ns["interview"]["needs"] == 1 and ns["interview"]["solved"].k == 0
+    assert "need_sources" in _measure(session).to_json()

@@ -38,6 +38,7 @@ from .matching.need_hypothesis import _tokens
 NEED_SOURCES = {
     "interview": "Direct contact / interview",
     "partner_channel": "Partner company (dedicated channel)",
+    "een_request": "EEN technology request (Enterprise Europe Network profile)",
     "ai_draft": "AI-prepared draft (needs a person's validation)",
 }
 CAPABILITY_KINDS = {
@@ -98,11 +99,16 @@ def create_need(session: Session, *, title: str, problem: str, source: str, ente
         raise WorkspaceError(f"source must be one of {list(NEED_SOURCES)}")
     if not (title or "").strip() or not (problem or "").strip():
         raise WorkspaceError("a Need needs a title and the problem in the company's words")
+    if source == "een_request" and not (source_ref or "").strip():
+        # The EEN profile reference is the evidence: the request is the company's own
+        # published words, so a person entering it from the profile validates it.
+        raise WorkspaceError("an EEN request needs its profile reference (e.g. TRDE20240312001)")
     # AI drafts and partner submissions wait in triage until a person accepts them;
     # a Need collected by direct contact/interview is entered by that person.
     draft = source in ("ai_draft", "partner_channel")
     need = WsNeed(
-        title=title.strip(), problem=problem.strip(), source=source, source_ref=source_ref,
+        title=title.strip(), problem=problem.strip(), source=source,
+        source_ref=(source_ref or "").strip() or None,
         company_id=company_id, company_name=(company_name or "").strip() or None,
         sector=(sector or "").strip() or None, status="draft" if draft else "validated",
         terms=_terms(title, problem, sector), entered_by=entered_by,

@@ -125,7 +125,8 @@ def register_workspace_routes(app: FastAPI, *, session_factory, principal_fn, go
 
     @app.post("/workspace/need")
     def need_create(title: str = Form(""), problem: str = Form(""), source: str = Form("interview"),
-                    company_id: str = Form(""), company_name: str = Form(""), sector: str = Form("")):
+                    company_id: str = Form(""), company_name: str = Form(""), sector: str = Form(""),
+                    source_ref: str = Form("")):
         principal = principal_fn()
         if can(principal, "workspace"):
             if source == "ai_draft":
@@ -140,7 +141,8 @@ def register_workspace_routes(app: FastAPI, *, session_factory, principal_fn, go
                 need = ws.create_need(
                     session, title=title, problem=problem, source=source, entered_by=principal.name,
                     company_id=uuid.UUID(company_id) if company_id else None,
-                    company_name=company_name, sector=sector)
+                    company_name=company_name, sector=sector,
+                    source_ref=source_ref if source == "een_request" else None)
             except ws.WorkspaceError as exc:
                 session.rollback()
                 return _go("/workspace/need/new", error=str(exc))

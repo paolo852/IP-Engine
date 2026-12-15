@@ -124,3 +124,8 @@ development/demo instance.
 - Free market-demand signals: TED public tenders (S5, T35) show paid PUBLIC demand only, from
   December 2016; absence of tenders is not evidence against a market (positive-only). EEN
   technology requests have no public API or reuse terms: entered by the TTO as Workspace Needs.
+- Public company registers (checked Dec 2026, not built): the Italian innovative-startup
+  register and Companies House's free monthly CSV carry sector codes (ATECO / SIC) and
+  names but no description of what a company does, so they cannot be matched to a
+  technology beyond the sector; neither licence was confirmed. EDGAR full-text search
+  requires a contact e-mail in every request.

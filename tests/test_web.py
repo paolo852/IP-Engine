@@ -776,6 +776,23 @@ def test_workspace_triage_accept_dismiss_snooze(client, seeded, monkeypatch):
     assert client.post(f"/workspace/need/{drafts[2].id}/dismiss", data={"reason": "x"}).status_code == 403
 
 
+def test_een_request_entered_over_http(client, seeded):
+    from forge.db.models import WsNeed
+
+    assert "EEN profile reference" in client.get("/workspace/need/new").text
+    bad = client.post("/workspace/need", data={"title": "H2 leaks", "problem": "detect leaks early",
+                                               "source": "een_request"})
+    assert "profile reference" in bad.text
+    r = client.post("/workspace/need", data={"title": "H2 leaks", "problem": "detect leaks early",
+                                             "source": "een_request", "source_ref": "TRDE20240312001"})
+    need = seeded.query(WsNeed).filter_by(title="H2 leaks").one()
+    assert need.source_ref == "TRDE20240312001" and need.status == "validated"
+    assert "EEN technology request" in client.get(r.url.path).text
+    client.post("/workspace/need", data={"title": "Cooling 2", "problem": "x y", "source": "interview",
+                                         "source_ref": "ignored"})
+    assert seeded.query(WsNeed).filter_by(title="Cooling 2").one().source_ref is None
+
+
 def test_partner_submission_waits_in_triage(session):
     from forge.workspace import create_need
 

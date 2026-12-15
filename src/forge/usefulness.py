@@ -176,6 +176,7 @@ class Usefulness:
     ranking: dict           # priority AUC, ventureability AUC, precision, agreement
     speed: dict             # median days, quartiles, reached / waiting
     caveats: list[str] = field(default_factory=list)
+    need_sources: dict = field(default_factory=dict)  # Need source -> {"needs": n, "solved": Rate}
 
     def to_json(self) -> dict:
         def conv(x):
@@ -196,6 +197,7 @@ class Usefulness:
                      "companies_note": self.companies_note, "matches": self.matches,
                      "applications": self.applications, "diagnosis": self.diagnosis,
                      "ranking": self.ranking, "speed": self.speed, "caveats": self.caveats,
+                     "need_sources": self.need_sources,
                      "confidence": self.config["confidence"], "min_sample": self.config["min_sample"]})
 
 
@@ -239,6 +241,21 @@ def _matches(session: Session, cfg: dict) -> dict:
         by[who][1] += 1
         by[who][0] += 1 if m.state in _SOLVED_MATCH else 0
     return {k: wilson(v[0], v[1], cfg["confidence"], cfg["min_sample"]) for k, v in by.items()}
+
+
+def _need_sources(session: Session, cfg: dict) -> dict:
+    """Per Need source (interview, partner channel, EEN request, AI draft): of the Needs a
+    person validated, how many led to a match that reached a decided direction or beyond."""
+    from .db.models import WsNeed
+
+    solved_needs = {m.need_id for m in session.execute(select(WsMatch)).scalars() if m.state in _SOLVED_MATCH}
+    by: dict[str, list[int]] = {}
+    for n in session.execute(select(WsNeed).where(WsNeed.status == "validated")).scalars():
+        row = by.setdefault(n.source, [0, 0])
+        row[1] += 1
+        row[0] += 1 if n.id in solved_needs else 0
+    return {k: {"needs": v[1], "solved": wilson(v[0], v[1], cfg["confidence"], cfg["min_sample"])}
+            for k, v in sorted(by.items())}
 
 
 # -- 2. applications -----------------------------------------------------------------
@@ -410,7 +427,7 @@ def measure_usefulness(session: Session, *, cfg: dict, recal_cfg, causes_cfg: di
         computed_at=now, config=cfg, companies=companies, companies_note=note,
         matches=_matches(session, cfg), applications=_applications(session, cfg),
         diagnosis=_diagnosis(session, cfg, causes_cfg), ranking=_ranking(session, cfg, recal_cfg),
-        speed=_speed(session, now), caveats=list(CAVEATS))
+        speed=_speed(session, now), caveats=list(CAVEATS), need_sources=_need_sources(session, cfg))
 
 
 def usefulness_from_dir(session: Session, config_dir: str = "config") -> Usefulness:
