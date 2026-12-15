@@ -265,6 +265,21 @@ New capability — need-matching, graph, routing:
   to private capital; (b) the Crunchbase-via-Apify route was built and then switched off (ToS risk);
   licence class `licensed_crunchbase` stays reserved; (c) mock
   funding labelled "synthetic demo data" everywhere it travels. Done.
+Reliability plan (docs/reliability-plan.md) — make each capability checkable and measured in use:
+- **T25** Asset dossier: several dated documents per asset (public/internal/confidential), read into
+  dated, quoted facts (performance, limits, prototype, cost, team, rights, history events).
+- **T26** Technology assessment card (function, demonstrated performance, advantages, limits, missing evidence).
+- **T27** Applications with the requirement gap (current solution, minimum performance, gap; unsourced
+  requirement = "assumed — to verify"); attribution Engine vs person.
+- **T28** Company discovery beyond the graph: CORDIS for-profit participants + neighbouring-patent
+  applicants, each with a role and a linked reason; model-memory companies not accepted.
+- **T29** Dormancy diagnosis on ten causes (for/against evidence, confidence, surmountable, check).
+- **T30** Prioritisation that tells assets apart: Advance / Investigate / Park / Release candidate,
+  asset-level factors, capacity-constrained shortlist with reasons.
+- **T31** Evaluation mode "as of" a date across all sources + leak tests + run manifest + Asset
+  Assessment Report (A–E).
+- **T32** Usefulness measured in ordinary use (attribution, fit-gate conversion, diagnosis accuracy,
+  rank metrics with confidence intervals).
 ---
 ## 9. Test fixtures
 Public patent **US10041971B2** (diamond NV-centre scanning sensor) is the standard
