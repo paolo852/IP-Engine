@@ -1259,3 +1259,40 @@ def test_opportunities_tab(client, session, monkeypatch):
                     follow_redirects=False)
     assert "not%20credible" in r.headers["location"]
     assert "Marked not credible" in client.get(f"/asset/{asset.id}").text
+
+
+# -- company discovery beyond the graph (T28) ----------------------------------------
+def test_discovery_on_the_companies_tab(client, session, monkeypatch):
+    from forge.db.models import CompanyCandidate, NeedHypothesis
+    from forge.streams.s1_public import PublicFundingIndex
+    from forge.web import flow
+
+    from .test_discovery import PATENTS, FakeEPO, _projects, _ready
+
+    asset = _ready(session)
+    monkeypatch.setattr(flow, "discovery_sources", lambda config_dir: (
+        PublicFundingIndex(_projects()), FakeEPO(PATENTS), {}))
+    monkeypatch.setenv("FORGE_ROLE", "viewer")
+    page = client.get(f"/asset/{asset.id}").text
+    assert 'id="discovery"' in page and "Search public sources" not in page
+    assert client.post(f"/asset/{asset.id}/flow/discover").status_code == 403
+
+    monkeypatch.setenv("FORGE_ROLE", "analyst")
+    monkeypatch.setenv("FORGE_USER", "ana")
+    r = client.post(f"/asset/{asset.id}/flow/discover", follow_redirects=False)
+    assert r.headers["location"].endswith("#discovery") and "3%20compan" in r.headers["location"]
+    page = client.get(f"/asset/{asset.id}").text
+    assert "SYNTHETIC TURBINES AG" in page and "cordis.europa.eu/project/id/101" in page
+    assert "Applicant of 2 neighbouring patents" in page
+    cand = session.query(CompanyCandidate).filter_by(name="SYNTHETIC TURBINES AG").one()
+    r = client.post(f"/asset/{asset.id}/flow/candidate/{cand.id}/promote", data={"role": "licensee"},
+                    follow_redirects=False)
+    assert "added%20to%20the%20adopter%20list" in r.headers["location"]
+    session.expire_all()
+    assert session.query(NeedHypothesis).one().track.value == "producer"
+    other = session.query(CompanyCandidate).filter_by(status="candidate").first()
+    r = client.post(f"/asset/{asset.id}/flow/candidate/{other.id}/dismiss", data={"note": ""},
+                    follow_redirects=False)
+    assert "say%20why" in r.headers["location"]
+    page = client.get(f"/asset/{asset.id}").text
+    assert "added as lead by ana" in page

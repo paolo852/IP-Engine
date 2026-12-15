@@ -390,6 +390,15 @@ class OpsS2Client:
             out.append(YearCount(year, res.total))
         return out
 
+    def biblio_search(self, cql: str, *, limit: int = 25) -> list:
+        """Neighbouring patents WITH their applicants and titles (company discovery, T28)."""
+        from ..connectors.epo_ops.parser import parse_biblio
+
+        url = (f"{self._base}/published-data/search/biblio?q={urllib.parse.quote(cql)}"
+               f"&Range=1-{max(1, min(int(limit), 100))}")
+        body, _content_type = self._ops.fetch(url, ref=cql)
+        return parse_biblio(body)
+
     def forward_citations(self, publication_id: str) -> list[CitingDoc]:
         # The biblio endpoint returns applicants too, so citing entities can be
         # classified corporate vs academic (E4).

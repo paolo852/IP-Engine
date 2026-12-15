@@ -1336,3 +1336,40 @@ class Opportunity(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
     updated_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class CompanyCandidate(Base):
+    """A company found OUTSIDE the university's graph for one application (reliability
+    plan T28), from a free public source only: a for-profit participant of an EU
+    project on the same problem (CORDIS) or the applicant of a neighbouring patent
+    (EPO OPS). Each carries a role and the evidence (project / patent, with link) that
+    makes the reason verifiable. Never from model memory: no LLM writes a name here.
+
+    A candidate is not on the adopter lists until a person promotes it (it then
+    becomes a weak lead to test in an interview, rule 4); a dismissed one is kept so it
+    is not proposed again."""
+
+    __tablename__ = "company_candidate"
+    __table_args__ = (Index("ix_company_candidate_asset", "asset_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    asset_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("asset.id", ondelete="CASCADE"), nullable=False)
+    application: Mapped[str] = mapped_column(Text, nullable=False)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    normalized_name: Mapped[str] = mapped_column(Text, nullable=False)
+    country: Mapped[str | None] = mapped_column(String(2), nullable=True)
+    sme: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    role: Mapped[str] = mapped_column(String(32), nullable=False)
+    origin: Mapped[str] = mapped_column(String(16), nullable=False)  # cordis | epo_ops
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    evidence: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)  # [{ref, link, title, date}]
+    score: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    company_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("company.id", ondelete="SET NULL"),
+                                                         nullable=True)  # already in the graph
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="candidate")
+    decided_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    decided_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+    company: Mapped[Company | None] = relationship()

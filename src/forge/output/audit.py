@@ -233,6 +233,15 @@ def audit_asset(session: Session, asset_id: uuid.UUID) -> AssetAudit | None:
             elif v.get("status") != "assumed":
                 audit.violations.append(f"{claim} is neither sourced nor labelled as an assumption (rule 4)")
 
+    # 8. Companies discovered beyond the graph (T28) — each needs a public record behind it.
+    from ..db.models import CompanyCandidate
+
+    for c in session.execute(select(CompanyCandidate).where(CompanyCandidate.asset_id == asset.id)).scalars():
+        refs = [e.get("ref") for e in (c.evidence or []) if isinstance(e, dict) and e.get("ref") and e.get("link")]
+        audit.traces.append(ClaimTrace("discovery", f"{c.name} ({c.role})", refs))
+        if not refs:
+            audit.violations.append(f"discovered company '{c.name}' has no linked public record (rule 1)")
+
     return audit
 
 

@@ -435,6 +435,37 @@
           {% if sil %}<div style="margin-top:6px">{{ follow_up(sil, compact=true) }}</div>{% endif %}</div>
       </div>
     {% else %}<p class="muted">No adopters named yet{% if stage == 'screen' %} — lists are built in Step 2{% endif %}.</p>{% endfor %}
+    <div id="discovery" style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px">
+      <p style="margin:0 0 6px;font-weight:600">Beyond the university's network <span class="src" style="font-weight:400">· found in public sources (EU projects, neighbouring patents) — leads, not needs</span></p>
+      {% for app, cands in discovery.by_app.items() %}
+        <p class="src" style="margin:8px 0 4px">{{ app }}</p>
+        {% for c in cands %}
+        <div class="corow">
+          <div class="c1"><b>{{ c.name }}</b>{% if c.country %} <span class="src">{{ c.country }}</span>{% endif %}{% if c.sme %} <span class="src">· SME</span>{% endif %}
+            <span class="src">· {{ DISCOVERY_ROLES.get(c.role, c.role) }}</span>
+            {% if c.company_id and discovery.ties.get(c.company_id) %}{% set r = discovery.ties[c.company_id][0] %}<span class="pill license">known tie · {{ r.type.value.replace('_', ' ') }} · layer {{ r.source_layer }}</span>{% endif %}
+            <div class="src">{{ c.reason }}</div>
+            <div class="src">{% for e in c.evidence[:3] %}<a href="{{ e.link }}" target="_blank" rel="noopener">{{ e.ref.split(':', 1)[1] if e.ref.startswith('epo:') else e.ref.rsplit(':', 1)[1] }}</a>{% if e.date %} ({{ e.date[:4] }}){% endif %}{% if not loop.last %} · {% endif %}{% endfor %}{% if c.evidence | length > 3 %} · +{{ c.evidence | length - 3 }}{% endif %} · {{ 'CORDIS' if c.origin == 'cordis' else 'EPO' }}</div>
+          </div>
+          {% if can_match %}
+          <div class="c3" style="display:flex;gap:6px;flex-wrap:wrap;align-items:flex-start">
+            <form method="post" action="/asset/{{ asset.id }}/flow/candidate/{{ c.id }}/promote" style="margin:0;display:flex;gap:4px">
+              <select name="role" aria-label="Role">{% for k, v in DISCOVERY_ROLES.items() %}<option value="{{ k }}" {{ 'selected' if k == c.role else '' }}>{{ v.split(' (')[0] }}</option>{% endfor %}</select>
+              <button type="submit" class="btn-sm">Add as lead</button></form>
+            <details><summary class="src" style="cursor:pointer">Not relevant</summary>
+              <form method="post" action="/asset/{{ asset.id }}/flow/candidate/{{ c.id }}/dismiss" style="margin:4px 0 0;display:flex;gap:4px">
+                <input type="text" name="note" required placeholder="why" style="width:140px"><button type="submit" class="btn-sm ghost">Dismiss</button></form></details>
+          </div>
+          {% endif %}
+        </div>
+        {% endfor %}
+      {% else %}<p class="muted" style="margin:0 0 6px">No company searched outside the graph yet.</p>{% endfor %}
+      {% if discovery.decided %}<p class="src" style="margin:6px 0 0">Decided: {% for c in discovery.decided %}{{ c.name }} — {{ 'added as lead' if c.status == 'promoted' else 'dismissed' }} by {{ c.decided_by }}{% if c.decided_note %} (“{{ c.decided_note }}”){% endif %}{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+      {% if can_match and profile and profile.candidate_applications %}
+      <form method="post" action="/asset/{{ asset.id }}/flow/discover" style="margin-top:8px"><button type="submit" class="secondary" data-busy="Searching…">↻ {{ 'Search again' if discovery.count else 'Search' }} public sources for companies</button></form>
+      {% endif %}
+      <p class="src" style="margin:6px 0 0">Only companies named in a public record are listed, each with the record that shows why; none comes from an AI model's memory. Universities and private inventors are left out.</p>
+    </div>
     <div id="companies" style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px">
       {% if tips %}
         <p class="src" style="margin:0 0 6px">Companies people here know (layer 2)</p>

@@ -28,7 +28,7 @@ import os
 import re
 import zipfile
 from array import array
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from typing import Iterable
 
 from ..db.models import Licence
@@ -52,6 +52,9 @@ class PublicProject:
     scheme: str  # fundingScheme / masterCall, e.g. "HORIZON-EIC"
     programme: str
     text: str
+    # For-profit participants (CORDIS activityType PRC): [{id, name, country, sme, role}].
+    # Company level only — no street, contact form or person (rule 6 / GDPR).
+    orgs: list = field(default_factory=list)
 
     @property
     def is_eic(self) -> bool:
@@ -128,6 +131,7 @@ def read_cordis_export(path: str) -> list[PublicProject]:
     with open(path, "rb") as fh:
         raw = fh.read()
     rows: Iterable[dict]
+    org_rows: list[tuple[str, dict]] = []
     if zipfile.is_zipfile(io.BytesIO(raw)):
         with zipfile.ZipFile(io.BytesIO(raw)) as zf:
             names = [n for n in zf.namelist() if re.search(r"(^|/)project\.(csv|json)$", n, re.I)]
@@ -135,6 +139,7 @@ def read_cordis_export(path: str) -> list[PublicProject]:
                 raise ValueError("the zip has no project.csv / project.json (is it a CORDIS projects export?)")
             inner = zf.read(names[0])
             rows = _rows_from_json(inner) if names[0].lower().endswith(".json") else _rows_from_csv(inner)
+            org_rows = _org_rows(zf)
     elif path.lower().endswith(".json"):
         rows = _rows_from_json(raw)
     else:
@@ -146,7 +151,32 @@ def read_cordis_export(path: str) -> list[PublicProject]:
             out[p.id] = p
     if not out:
         raise ValueError("no projects found (expected columns id, title, startDate, ecMaxContribution, objective)")
+    for pid, org in org_rows:
+        if pid in out and org not in out[pid].orgs:
+            out[pid].orgs.append(org)
     return list(out.values())
+
+
+def _org(row: dict) -> tuple[str, dict] | None:
+    """A for-profit participant of a project (CORDIS organization file), company level only."""
+    get = lambda *keys: str(next((row[k] for k in keys if row.get(k) not in (None, "")), "")).strip()  # noqa: E731
+    if get("activityType").upper() != "PRC":
+        return None
+    pid, name = get("projectID", "projectId"), get("name", "legalName")
+    if not pid or not name:
+        return None
+    return pid, {"id": get("organisationID", "organizationID", "id"), "name": name,
+                 "country": get("country")[:2].upper() or None,
+                 "sme": get("SME", "sme").lower() in ("true", "1", "yes"), "role": get("role").lower() or None}
+
+
+def _org_rows(zf: zipfile.ZipFile) -> list[tuple[str, dict]]:
+    names = [n for n in zf.namelist() if re.search(r"(^|/)organi[sz]ation\.(csv|json)$", n, re.I)]
+    if not names:
+        return []
+    inner = zf.read(names[0])
+    rows = _rows_from_json(inner) if names[0].lower().endswith(".json") else _rows_from_csv(inner)
+    return [o for o in (_org(r) for r in rows) if o is not None]
 
 
 def write_corpus(projects: list[PublicProject], path: str) -> None:

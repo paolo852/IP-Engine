@@ -1,0 +1,28 @@
+# Company discovery beyond the university's graph (reliability plan T28).
+# Config, not code (rule 3). Only free public sources; no company is ever taken from
+# a language model's memory. A candidate is a lead to test, never a need (rule 4).
+roles:
+  end_user: has the problem (end user)
+  producer_integrator: could make or integrate it (producer / integrator)
+  licensee: could license it
+  development_partner: could co-develop it (development partner)
+# Which adopter list a promoted candidate joins, by role.
+role_track:
+  end_user: customer
+  producer_integrator: producer
+  licensee: producer
+  development_partner: producer
+cordis:
+  # For-profit participants (activityType PRC) of EU projects matching the application.
+  role: development_partner
+  top_projects: 10        # best-matching projects read per application
+  min_score: 0.12         # minimum text-match score of a project
+  max_per_project: 4      # new companies taken from any one project (variety over one big consortium)
+  max_companies: 12       # per application
+epo_ops:
+  # Corporate applicants of neighbouring patents found with the application's industry terms.
+  role: producer_integrator
+  max_results: 25         # patents read per application
+  max_terms: 3            # industry terms used in the query
+  max_companies: 12       # per application
+max_applications: 6

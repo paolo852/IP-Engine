@@ -285,7 +285,11 @@ Reliability plan (docs/reliability-plan.md) — make each capability checkable a
   inventors' texts only); a person sets the requirement (document quote or interview) and rejects an
   application — a redraft never overwrites either; company-confirmed fit-record requirements listed; audited.
 - **T28** Company discovery beyond the graph: CORDIS for-profit participants + neighbouring-patent
-  applicants, each with a role and a linked reason; model-memory companies not accepted.
+  applicants, each with a role and a linked reason; model-memory companies not accepted. Done: "Beyond the
+  university's network" on the Companies tab (config/discovery.yaml); CORDIS export now keeps PRC participants
+  (company level only) and the EPO OPS biblio search gives corporate applicants (universities, individuals and
+  the asset's owners excluded); graph companies recognised and ranked first; every candidate links its project
+  / patent; no LLM; a person promotes (weak lead, survives list regeneration) or dismisses (not re-proposed); audited.
 - **T29** Dormancy diagnosis on ten causes (for/against evidence, confidence, surmountable, check).
 - **T30** Prioritisation that tells assets apart: Advance / Investigate / Park / Release candidate,
   asset-level factors, capacity-constrained shortlist with reasons.

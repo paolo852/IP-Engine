@@ -21,10 +21,11 @@ def save_need_hypotheses(
     company and track (the generated one, which reads the same tie, replaces it).
     """
     from ..graph.tacit import TIP_MODEL
+    from .discovery import DISCOVERY_MODEL
 
     drafted = {(d.company_id, d.track) for d in drafts}
     for old in session.execute(select(NeedHypothesis).where(NeedHypothesis.asset_id == asset.id)).scalars():
-        if old.model != TIP_MODEL or (old.company_id, old.track) in drafted:
+        if old.model not in (TIP_MODEL, DISCOVERY_MODEL) or (old.company_id, old.track) in drafted:
             session.delete(old)
     session.flush()
     rows: list[NeedHypothesis] = []

@@ -81,6 +81,7 @@ def asset_flow_context(session, asset, principal, can, cfgs: dict, *, today: dat
     from ..diagnosis import diagnose_asset
     from ..enrichment.assessment import SECTIONS, build_card, load_assessment_config
     from ..enrichment.opportunity import DIRECTIONS
+    from ..matching.discovery import candidates_view, load_discovery_config
     from ..enrichment.opportunity import FIELDS as OPP_FIELDS
     from ..enrichment.opportunity import opportunities_view
     from ..enrichment.dossier import CONFIDENTIALITY, DOC_KINDS, EVENT_TYPES, FACT_TYPES, dossier_view
@@ -261,10 +262,45 @@ def asset_flow_context(session, asset, principal, can, cfgs: dict, *, today: dat
         # Opportunities with the requirement gap (T27)
         "opps": opportunities_view(session, asset, principal, can),
         "OPP_FIELDS": OPP_FIELDS,
+        # Company discovery beyond the graph (T28)
+        "discovery": candidates_view(session, asset.id),
+        "DISCOVERY_ROLES": (load_discovery_config(f"{cfgs['config_dir']}/discovery.yaml").get("roles") or {}),
+        "can_match": can(principal, "match"),
         "DIRECTIONS": DIRECTIONS,
         "dossier_licences": ["public", "free", "synthetic"] if cfgs["gov"].mode == "development"
         else ["internal", "public", "free", "synthetic"],
     }
+
+
+def discovery_sources(config_dir: str):
+    """(CORDIS index | None, EPO OPS client | None, entity markers) — free public sources only."""
+    import os
+
+    from ..config import _read_yaml
+    from ..streams.entities import markers_from_config
+    from ..streams.s1_public import load_index
+
+    try:
+        streams = _read_yaml(f"{config_dir}/streams.yaml") or {}
+    except Exception:  # noqa: BLE001
+        streams = {}
+    public = ((streams.get("s1_funding") or {}).get("public") or {})
+    index = load_index(public.get("corpus_path"))
+    if index is not None and not any(getattr(p, "orgs", None) for p in index.projects[:5000]):
+        index = None  # an old corpus without participants: reload with `forge public-funding load`
+    client = None
+    if os.environ.get("FORGE_EPO_OPS_KEY"):
+        try:
+            from ..config import load_connectors_config
+            from ..connectors.epo_ops import OpsClient, OpsSettings
+            from ..streams.s2_patents import OpsS2Client
+
+            client = OpsS2Client(OpsClient(OpsSettings.from_config(
+                load_connectors_config(f"{config_dir}/connectors.yaml"))))
+        except Exception:  # noqa: BLE001 - EPO is optional
+            client = None
+    academic, corporate = markers_from_config(streams.get("s2_patents") or {})
+    return index, client, {"academic_markers": academic, "corporate_markers": corporate}
 
 
 def register_flow_routes(app: FastAPI, *, session_factory, principal_fn, gov, cfgs: dict) -> None:
@@ -775,6 +811,56 @@ def register_flow_routes(app: FastAPI, *, session_factory, principal_fn, gov, cf
             session.commit()
             return f"{opp.application} marked not credible — the Engine will not redraft it."
         return _run(asset_id, "dossier", fn, anchor="opportunities")
+
+    # -- company discovery beyond the graph (T28) --------------------------------------
+    def _cand(session, asset, cand_id: str):
+        from ..db.models import CompanyCandidate
+
+        try:
+            cand = session.get(CompanyCandidate, uuid.UUID(cand_id))
+        except ValueError:
+            cand = None
+        if cand is None or cand.asset_id != asset.id:
+            raise ValueError("unknown company")
+        return cand
+
+    @app.post("/asset/{asset_id}/flow/discover")
+    def flow_discover(asset_id: str):
+        from ..matching.discovery import discover, load_discovery_config
+
+        def fn(session, asset, principal):
+            index, client, markers = discovery_sources(cfgs['config_dir'])
+            rep = discover(session, asset, cfg=load_discovery_config(f"{cfgs['config_dir']}/discovery.yaml"),
+                           cordis_index=index, epo_client=client, entity_markers=markers)
+            session.commit()
+            notes = f" ({'; '.join(rep.notes)})" if rep.notes else ""
+            return (f"{rep.found} compan(ies) found in public sources, {rep.known} already in the graph — "
+                    f"leads to check, not needs{notes}.")
+        return _run(asset_id, "match", fn, anchor="discovery")
+
+    @app.post("/asset/{asset_id}/flow/candidate/{cand_id}/promote")
+    def flow_candidate_promote(asset_id: str, cand_id: str, role: str = Form("")):
+        from ..matching.discovery import load_discovery_config, promote
+
+        def fn(session, asset, principal):
+            cand = _cand(session, asset, cand_id)
+            hyp = promote(session, cand, asset, role=role, by=principal.name,
+                          cfg=load_discovery_config(f"{cfgs['config_dir']}/discovery.yaml"))
+            session.commit()
+            where = "added to the adopter list as a lead to test" if hyp else "already on that adopter list"
+            return f"{cand.name} {where}."
+        return _run(asset_id, "match", fn, anchor="discovery")
+
+    @app.post("/asset/{asset_id}/flow/candidate/{cand_id}/dismiss")
+    def flow_candidate_dismiss(asset_id: str, cand_id: str, note: str = Form("")):
+        from ..matching.discovery import dismiss
+
+        def fn(session, asset, principal):
+            cand = _cand(session, asset, cand_id)
+            dismiss(session, cand, by=principal.name, note=note)
+            session.commit()
+            return f"{cand.name} dismissed — it will not be proposed again for this asset."
+        return _run(asset_id, "match", fn, anchor="discovery")
 
     # -- renewal ----------------------------------------------------------------
     @app.post("/asset/{asset_id}/flow/renewal")
