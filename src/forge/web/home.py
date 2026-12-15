@@ -31,7 +31,7 @@ START_SCREENS = {"mywork": "My work", "portfolio": "Portfolio", "board": "Pipeli
 VIEW_AS = {"tto": "TTO", "t2m": "T2M Unit", "committee": "Committee", "all": "Everyone"}
 ROLE_LABELS = {"tto": "TTO office", "analyst": "T2M Unit", "committee": "Deal-flow committee",
                "admin": "Administrator", "viewer": "Viewer", "researcher": "Researcher",
-               "partner": "Partner company"}
+               "partner": "Partner company", "expert": "Pilot expert"}
 # Saved views (presets). Filters are in the URL, so any filtered view can be bookmarked too.
 PORTFOLIO_VIEWS = {
     "all": "All assets",

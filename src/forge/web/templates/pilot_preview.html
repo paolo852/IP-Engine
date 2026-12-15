@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Check pilot cases — FORGE{% endblock %}
+{% block content %}
+<p class="back"><a href="/pilots">&larr; Pilot</a></p>
+<h2 style="font-size:19px;margin:0 0 2px">Check the cases — {{ name }}</h2>
+<p class="muted">{{ pv.rows | length }} valid case(s): {{ counts.good }} good, {{ counts.bad }} bad outcome(s).
+  Nothing is registered until you confirm.</p>
+{% if pv.problems or pv.issues %}
+<div class="card" style="background:var(--danger-bg)">
+  {% for p in pv.problems %}<p style="margin:0 0 4px;color:var(--danger)">{{ p }}</p>{% endfor %}
+  {% if pv.issues %}<ul style="margin:0">{% for n, p in pv.issues %}<li>line {{ n }}: {{ p }}</li>{% endfor %}</ul>{% endif %}
+</div>
+{% endif %}
+{% if pv.rows %}
+<div class="card"><table>
+  <thead><tr><th>Line</th><th>Case</th><th>Asset</th><th>As of</th><th>Outcome</th><th>Outcome date</th><th>Source</th></tr></thead>
+  <tbody>{% for r in pv.rows %}<tr><td class="src">{{ r.line }}</td><td>{{ r.reference }}</td><td>{{ r.asset.title }}</td>
+    <td>{{ r.as_of }}</td><td>{{ r.outcome.replace('_', ' ') }}</td><td>{{ r.outcome_date }}</td><td class="src">{{ r.outcome_source }}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endif %}
+{% if pv.ok %}
+<form method="post" action="/pilots" class="card" style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">
+  <input type="hidden" name="name" value="{{ name }}"><input type="hidden" name="raw" value="{{ raw }}">
+  <div><label for="sd">Seed <span class="src">optional — empty draws one at random</span></label><input id="sd" name="seed" inputmode="numeric" style="width:120px"></div>
+  <button type="submit">Register: split the cases and record the configuration</button>
+</form>
+{% endif %}
+{% endblock %}

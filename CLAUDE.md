@@ -342,6 +342,15 @@ Production track (reliability plan, "before any real data"):
   unless EU hosting is enforced with an EU LLM endpoint, Secure cookies, lawful basis for contacts, a database;
   `forge production-check` adds the admin count and the items only people confirm (DPAs, DPIA, confidentiality,
   HTTPS). docs/production.md. Tables 0028. Not yet: SSO (SAML/OIDC), two-factor.
+- **T34** Retrospective pilot kit. Done: src/forge/pilot.py + config/pilot.yaml, docs/pilot.md + CSV template; a CSV
+  of past cases (asset, assessment date, terminal outcome, outcome date ≥ min_gap_days later, outcome source) checked
+  line by line; registration freezes cases + config hashes + a seeded stratified calibration/test split before any run;
+  calibration re-runnable (outcomes visible); freeze (re-freeze only before the test starts); test runs once per case,
+  refused if any config file differs from the frozen hashes; test outcomes hidden until every test case was attempted;
+  outcome never on the asset (T31 as-of evaluation); blind expert calls (role `expert`, page without outcomes/runs,
+  not overwritable, non-blind or post-reveal calls excluded); report per group: AUC with bootstrap interval, AUC
+  without probe-contaminated cases, Advance / Park-Release precision (Wilson), expert precision + agreement; /pilots,
+  /pilot/{id} (+ report.md), /pilot/{id}/expert; `forge pilot list|import|freeze|run|expert|report`. Tables 0029.
 ---
 ## 9. Test fixtures
 Public patent **US10041971B2** (diamond NV-centre scanning sensor) is the standard

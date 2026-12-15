@@ -1,0 +1,25 @@
+# Retrospective pilot (T34) — CONFIG, not code (rule 3).
+# Past cases with a known outcome are assessed "as of" a date before that outcome; the
+# outcome stays hidden from the Engine. The split, the configuration in force and the
+# freeze are recorded so the protocol can be checked afterwards. Report only: people decide.
+
+# Outcomes a case may carry. Only terminal outcomes: a case still in progress is not a test.
+good_outcomes: [licensed, spun_out, sold, option_exercised, co_development]
+bad_outcomes: [abandoned, lapsed, released, no_interest]
+
+test_share: 0.5        # share of each outcome class kept for verification (never used to calibrate)
+min_cases: 10          # a pilot with fewer cases is refused
+min_per_class: 3       # and at least this many good AND bad cases
+min_gap_days: 30       # the assessment date must precede the outcome date by at least this much
+
+# Recommendations counted as a positive / negative call (T30 labels).
+positive_recommendations: [advance]
+negative_recommendations: [park, release]
+
+# CSV columns (header names are matched case-insensitively; first match wins).
+columns:
+  asset: [asset, asset_id, reference, case_reference, publication_number]
+  as_of: [as_of, assessment_date, cut_off]
+  outcome: [outcome]
+  outcome_date: [outcome_date]
+  outcome_source: [outcome_source, source, evidence]

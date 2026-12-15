@@ -1455,3 +1455,58 @@ class AuthEvent(Base):
     event: Mapped[str] = mapped_column(String(32), nullable=False)
     actor: Mapped[str] = mapped_column(String(128), nullable=False)
     detail: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class Pilot(Base):
+    """A retrospective pilot (T34): past cases with a known outcome, assessed as of a date
+    before it. ``registration`` freezes, before anything runs, the cases, their split into a
+    calibration and a test group (seeded) and the configuration in force; ``frozen_hashes``
+    is the configuration fixed after calibration, the only one allowed on the test group."""
+
+    __tablename__ = "pilot"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    seed: Mapped[int] = mapped_column(Integer, nullable=False)
+    registration: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    frozen_hashes: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    frozen_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    frozen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revealed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+    cases: Mapped[list["PilotCase"]] = relationship(back_populates="pilot", cascade="all, delete-orphan",
+                                                    order_by="PilotCase.reference")
+
+
+class PilotCase(Base):
+    """One past case: the asset, the assessment date, the known outcome (hidden from the Engine)
+    and its source; the group it was drawn into; the run made for it; an expert's blind call."""
+
+    __tablename__ = "pilot_case"
+    __table_args__ = (UniqueConstraint("pilot_id", "asset_id", name="uq_pilot_case_asset"),
+                      Index("ix_pilot_case_pilot", "pilot_id"))
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    pilot_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("pilot.id", ondelete="CASCADE"), nullable=False)
+    asset_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("asset.id", ondelete="CASCADE"), nullable=False)
+    reference: Mapped[str] = mapped_column(String(200), nullable=False)
+    as_of: Mapped[date] = mapped_column(Date, nullable=False)
+    outcome: Mapped[str] = mapped_column(String(32), nullable=False)
+    outcome_date: Mapped[date] = mapped_column(Date, nullable=False)
+    outcome_source: Mapped[str] = mapped_column(Text, nullable=False)
+    group: Mapped[str] = mapped_column("grp", String(16), nullable=False)  # calibration | test
+    run_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("evaluation_run.id", ondelete="SET NULL"),
+                                                     nullable=True)
+    run_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    ran_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    expert_recommendation: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    expert_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    expert_blind: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    expert_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    expert_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    pilot: Mapped[Pilot] = relationship(back_populates="cases")
+    asset: Mapped[Asset] = relationship()
+    run: Mapped["EvaluationRun | None"] = relationship()

@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}{{ p.name }} — Pilot — FORGE{% endblock %}
+{% block content %}
+<p class="back"><a href="/pilots">&larr; Pilot</a></p>
+<h2 style="font-size:19px;margin:0 0 2px">{{ p.name }}</h2>
+<p class="muted" style="margin:0 0 12px">Registered {{ st.registered_at[:10] }} by {{ p.created_by }} · seed {{ st.seed }} ·
+  calibration {{ st.counts.calibration.good }} good / {{ st.counts.calibration.bad }} bad ·
+  test {{ st.counts.test.good }} good / {{ st.counts.test.bad }} bad ·
+  <a href="/pilot/{{ p.id }}/report.md">report (.md)</a> · <a href="/pilot/{{ p.id }}/expert">blind expert page</a></p>
+{% if error %}<p class="card" style="background:var(--danger-bg);color:var(--danger)" role="alert">{{ error }}</p>{% endif %}
+{% if note %}<p class="card" style="background:var(--ok-bg);color:var(--ok)">{{ note }}</p>{% endif %}
+
+<div class="card" id="protocol">
+  <h3 style="margin:0 0 6px">Protocol</h3>
+  <ol style="margin:0;padding-left:20px;font-size:13.5px">
+    <li><b>Calibration</b> — run as often as needed while the committee tunes config files.
+      <form method="post" action="/pilot/{{ p.id }}/run" style="display:inline">
+        <input type="hidden" name="group" value="calibration">
+        <label style="display:inline;font-weight:400"><input type="checkbox" name="probe" value="1"> contamination probe</label>
+        <button type="submit" class="btn-sm" {{ 'disabled' if st.test_started }}>Run calibration group</button></form></li>
+    <li><b>Freeze</b> — {% if st.frozen %}frozen {{ st.frozen_at.strftime('%Y-%m-%d %H:%M') }} by {{ st.frozen_by }}{% if st.tuned_during_calibration %}; tuned: {{ st.tuned_during_calibration | join(', ') }}{% else %}; unchanged since registration{% endif %}{% else %}not yet{% endif %}
+      {% if not st.test_started %}<form method="post" action="/pilot/{{ p.id }}/freeze" style="display:inline"><button type="submit" class="btn-sm">{{ 'Freeze again' if st.frozen else 'Freeze the configuration' }}</button></form>{% endif %}
+      {% if st.drift_since_freeze %}<div style="color:var(--danger)">Changed since the freeze: {{ st.drift_since_freeze | join(', ') }} — the test group will not run.</div>{% endif %}</li>
+    <li><b>Test</b> — one run per case, only with the frozen configuration; outcomes shown when every test case has run.
+      <form method="post" action="/pilot/{{ p.id }}/run" style="display:inline">
+        <input type="hidden" name="group" value="test">
+        <label style="display:inline;font-weight:400"><input type="checkbox" name="probe" value="1"> contamination probe</label>
+        <button type="submit" class="btn-sm" {{ 'disabled' if not st.frozen or st.test_complete }}>Run test group</button></form></li>
+  </ol>
+</div>
+
+{% for rep in reports %}
+<div class="card" id="{{ rep.group }}">
+  <h3 style="margin:0 0 6px">{{ rep.group | capitalize }} group</h3>
+  {% if rep.hidden %}
+    <p class="muted" style="margin:0">Outcomes hidden until every test case has run ({{ rep.ran }}/{{ rep.cases }} run).</p>
+  {% else %}
+  <table style="margin-bottom:8px"><tbody>
+    <tr><td>Cases · run · failed · too little known to score</td><td>{{ rep.cases }} · {{ rep.ran }} · {{ rep.failed }} · {{ rep.unscored }}</td></tr>
+    <tr><td>Good outcome ranked above a bad one (AUC)</td><td><b>{{ rep.auc.text() }}</b></td></tr>
+    <tr><td>Same, without the {{ rep.contaminated }} case(s) the model may already know</td><td>{{ rep.auc_without_contaminated.text() }}</td></tr>
+    <tr><td>Engine "Advance" that ended well</td><td>{{ rep.engine.positive_ended_well.text() }}</td></tr>
+    <tr><td>Engine "Park / Release" that ended badly</td><td>{{ rep.engine.negative_ended_badly.text() }}</td></tr>
+    {% if rep.expert %}
+    <tr><td>Expert "Advance" that ended well</td><td>{{ rep.expert.positive_ended_well.text() }}</td></tr>
+    <tr><td>Expert "Park / Release" that ended badly</td><td>{{ rep.expert.negative_ended_badly.text() }}</td></tr>
+    <tr><td>Engine and expert agree</td><td>{{ rep.agreement.text() }}</td></tr>
+    {% endif %}
+  </tbody></table>
+  {% if rep.expert_excluded %}<p class="src">{{ rep.expert_excluded }} expert call(s) left out: not blind, or entered after the outcomes were shown.</p>{% endif %}
+  <table>
+    <thead><tr><th>Case</th><th>As of</th><th>Engine</th><th>Score</th><th>Known</th><th>Expert</th><th>Outcome</th><th>Model may know</th></tr></thead>
+    <tbody>{% for r in rep.rows %}
+      <tr><td><a href="/asset/{{ r.asset_id }}">{{ r.reference }}</a><div class="src">{{ r.title }}</div></td>
+        <td>{{ r.as_of }}</td>
+        <td>{% if r.run_id %}<a href="/asset/{{ r.asset_id }}/evaluation/{{ r.run_id }}">{{ r.recommendation }}</a>{% elif r.error %}<span style="color:var(--danger)">{{ r.error }}</span>{% else %}<span class="muted">not run</span>{% endif %}</td>
+        <td class="score">{{ '%.2f' % r.score if r.score is not none else '—' }}</td>
+        <td class="src">{{ '%d%%' % (r.coverage * 100) if r.coverage is not none else '' }}</td>
+        <td>{{ r.expert or '—' }}</td>
+        <td>{{ r.outcome.replace('_', ' ') }} <span class="src">{{ r.outcome_date }}</span></td>
+        <td class="src">{{ 'yes' if r.contaminated else '' }}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  {% endif %}
+</div>
+{% endfor %}
+<p class="src">AUC 0.5 = no better than chance. Calibrate on one group, judge on the other; a small pilot gives wide intervals.</p>
+{% endblock %}

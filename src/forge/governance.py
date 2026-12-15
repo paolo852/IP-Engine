@@ -53,6 +53,9 @@ PERMISSIONS = frozenset(
         "view_confidential",
         # Asset dossier (T25): add documents, add or reject the facts read from them.
         "dossier",
+        # T34 retrospective pilot: run it and see outcomes / give a blind expert call
+        "pilot",
+        "pilot_expert",
         "admin",
     }
 )

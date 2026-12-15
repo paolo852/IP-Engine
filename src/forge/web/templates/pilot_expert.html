@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Blind calls — {{ p.name }} — FORGE{% endblock %}
+{% block content %}
+<h2 style="font-size:19px;margin:0 0 2px">Blind calls — {{ p.name }}</h2>
+<p class="muted" style="margin:0 0 12px">For each case, judge as you would have <b>on the assessment date</b>, using only
+  what was known then. You do not see the outcome or the Engine's assessment here. You can use the
+  <a href="/report/template.md">blank A–E template</a> for your notes. A call cannot be changed once recorded.</p>
+{% if error %}<p class="card" style="background:var(--danger-bg);color:var(--danger)" role="alert">{{ error }}</p>{% endif %}
+{% if note %}<p class="card" style="background:var(--ok-bg);color:var(--ok)">{{ note }}</p>{% endif %}
+<div class="card"><table>
+  <thead><tr><th>Case</th><th>As of</th><th>Your call</th></tr></thead>
+  <tbody>{% for c in cases %}
+    <tr><td><b>{{ c.reference }}</b><div class="src">{{ c.asset.title }}</div></td><td>{{ c.as_of }}</td>
+      <td>{% if c.expert_recommendation %}{{ c.expert_recommendation }} <span class="src">by {{ c.expert_by }}{{ '' if c.expert_blind else ' · not blind' }}</span>
+      {% else %}<form method="post" action="/pilot/{{ p.id }}/expert/{{ c.id }}" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+        <select name="recommendation">{% for r in recs %}<option value="{{ r }}">{{ r }}</option>{% endfor %}</select>
+        <input name="note" placeholder="why (optional)" style="width:200px">
+        <label style="display:inline;font-weight:400;font-size:12.5px"><input type="checkbox" name="blind" value="1" checked> I did not know the outcome</label>
+        <button type="submit" class="btn-sm">Record</button></form>{% endif %}</td></tr>
+  {% endfor %}</tbody>
+</table></div>
+{% endblock %}

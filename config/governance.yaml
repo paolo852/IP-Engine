@@ -53,10 +53,12 @@ rbac:
                 workspace, open_capability, dossier]
     # TTO: Step 1 screening, filing at disclosure, renewal decisions, confidential capabilities
     tto:       [view, view_graph, import_records, report_tie, verify_tie, screen, validate, record_trl, run_sprint, renew, file,
-                workspace, open_capability, view_confidential, dossier]
-    committee: [view, decide, record_outcome, view_graph, validate]
+                workspace, open_capability, view_confidential, dossier, pilot]
+    committee: [view, decide, record_outcome, view_graph, validate, pilot]
     # Researchers open capabilities (their own competences, results, disclosures)
     researcher: [view, open_capability, report_tie, dossier]
     # Partner companies / challenge owners enter needs through the dedicated channel only
     partner:   [submit_need]
+    # Retrospective pilot (T34): an outside expert gives blind calls; never sees outcomes or the Engine's runs
+    expert:    [pilot_expert]
     admin:     [admin]

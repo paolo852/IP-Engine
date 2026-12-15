@@ -60,6 +60,7 @@ COMMAND_PERMISSIONS = {
     "recalibrate": "recalibrate",
     "usefulness": "view",
     "user": "admin",
+    "pilot": "pilot",
     "production-check": "view",
     "delete": "delete_asset",
     "seed": "ingest",
@@ -813,6 +814,100 @@ def cmd_production_check(args, session) -> int:
     return 1 if failed else 0
 
 
+def _pilot(session, pid):
+    from .db.models import Pilot
+
+    try:
+        p = session.get(Pilot, uuid.UUID(pid))
+    except (ValueError, TypeError):
+        p = None
+    if p is None:
+        raise ValueError(f"no pilot {pid!r}")
+    return p
+
+
+def cmd_pilot(args, session: Session) -> int:
+    """T34: retrospective pilot — import, freeze, run, expert calls, report."""
+    from .pilot import (PilotError, eval_cfgs_from, freeze, group_report, load_pilot_config, pilots,
+                        preview_cases, protocol_status, record_expert, register_pilot, run_group, to_markdown)
+    from .usefulness import load_usefulness_config
+
+    cfg = load_pilot_config("config/pilot.yaml")
+    by = os.environ.get("FORGE_USER", "cli")
+    try:
+        if args.action == "list":
+            for p in pilots(session):
+                st = protocol_status(p)
+                phase = ("test complete" if st["test_complete"] else "testing" if st["test_started"]
+                         else "frozen" if st["frozen"] else "calibration")
+                print(f"{p.id}  {p.name}  {len(p.cases)} cases  {phase}")
+            return 0
+        if args.action == "import":
+            if not args.name or not args.file:
+                print("error: pilot import NAME --file cases.csv", file=sys.stderr)
+                return 2
+            with open(args.file, "rb") as fh:
+                pv = preview_cases(session, fh.read(), cfg)
+            for n, problem in pv.issues:
+                print(f"line {n}: {problem}")
+            for problem in pv.problems:
+                print(problem)
+            if not pv.ok:
+                print("nothing registered")
+                return 1
+            p = register_pilot(session, name=args.name, preview=pv, cfg=cfg, by=by, seed=args.seed)
+            st = protocol_status(p)
+            print(f"pilot {p.id} registered: {len(p.cases)} cases, seed {p.seed}, "
+                  f"calibration {st['counts']['calibration']}, test {st['counts']['test']}")
+            return 0
+        p = _pilot(session, args.name)
+        if args.action == "freeze":
+            freeze(session, p, by=by)
+            print(f"configuration frozen for pilot {p.name}; the test group may now run once")
+        elif args.action == "run":
+            from .replay import replay_sources
+
+            probe = None
+            if args.probe:
+                from .web.adding import document_llm
+
+                probe, why = document_llm("config", args.gov)
+                if probe is None:
+                    print(f"error: contamination probe not run: {why}", file=sys.stderr)
+                    return 1
+            res = run_group(session, p, args.group, by=by, eval_cfgs=eval_cfgs_from("config", _diagnosis_configs()),
+                            replay=None if args.no_replay else replay_sources("config"), probe_llm=probe)
+            print(f"{args.group}: {res['ran']} run, {res['failed']} failed, {res['skipped']} already run")
+        elif args.action == "expert":
+            if not args.file:
+                print("error: --file expert.csv (columns: asset, recommendation, note)", file=sys.stderr)
+                return 2
+            import csv as _csv
+
+            by_ref = {c.reference: c for c in p.cases} | {str(c.asset_id): c for c in p.cases}
+            with open(args.file, encoding="utf-8-sig") as fh:
+                for n, row in enumerate(_csv.DictReader(fh), start=2):
+                    row = {k.strip().lower(): (v or "").strip() for k, v in row.items() if k}
+                    case = by_ref.get(row.get("asset", ""))
+                    if case is None:
+                        print(f"line {n}: not a case of this pilot")
+                        continue
+                    try:
+                        record_expert(session, case, recommendation=row.get("recommendation", "").lower(),
+                                      note=row.get("note", ""), by=args.expert or by, blind=args.blind)
+                    except PilotError as exc:
+                        print(f"line {n}: {exc}")
+            print("expert calls recorded" + ("" if args.blind else " (NOT blind: left out of the comparison)"))
+        elif args.action == "report":
+            ucfg = load_usefulness_config("config/usefulness.yaml")
+            reps = [group_report(p, g, cfg, ucfg) for g in ("calibration", "test")]
+            print(to_markdown(p, reps, protocol_status(p)))
+        return 0
+    except PilotError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+
 def cmd_usefulness(args, session: Session) -> int:
     """T32: usefulness measured from the records already kept (report only)."""
     from .usefulness import usefulness_from_dir
@@ -990,6 +1085,18 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--password-env", dest="password_env", default="FORGE_NEW_PASSWORD",
                    help="read the password from this environment variable (else prompt)")
     p.set_defaults(func=cmd_user)
+
+    p = sub.add_parser("pilot", help="retrospective pilot (T34): list, import, freeze, run, expert, report")
+    p.add_argument("action", choices=["list", "import", "freeze", "run", "expert", "report"])
+    p.add_argument("name", nargs="?", help="pilot name (import) or pilot id (the other actions)")
+    p.add_argument("--file")
+    p.add_argument("--seed", type=int)
+    p.add_argument("--group", choices=["calibration", "test"], default="calibration")
+    p.add_argument("--probe", action="store_true")
+    p.add_argument("--no-replay", dest="no_replay", action="store_true")
+    p.add_argument("--blind", action="store_true", help="the expert confirms they did not know the outcomes")
+    p.add_argument("--expert", help="who made the expert calls")
+    p.set_defaults(func=cmd_pilot)
 
     p = sub.add_parser("production-check", help="what production_eu needs (T33)")
     p.set_defaults(func=cmd_production_check, needs_db=False)

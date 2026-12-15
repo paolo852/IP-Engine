@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Pilot — FORGE{% endblock %}
+{% block content %}
+<h2 style="font-size:19px;margin:0 0 2px">Retrospective pilot</h2>
+<p class="muted" style="margin:0 0 14px">
+  Past cases with a known outcome, each assessed by the Engine <b>as of a date before that outcome</b>; the outcome
+  stays hidden from the Engine. Before anything runs, the cases are split at random into a <b>calibration</b> group
+  (to tune weights with the committee) and a <b>test</b> group (to judge them once, with the configuration frozen).
+  Test outcomes stay hidden until every test case has run. Report only — people decide.
+</p>
+{% if error %}<p class="card" style="background:var(--danger-bg);color:var(--danger)" role="alert">{{ error }}</p>{% endif %}
+<div class="card">
+  {% if not rows %}<p class="muted" style="margin:0">No pilot yet.</p>{% else %}
+  <table>
+    <thead><tr><th>Pilot</th><th>Cases</th><th>Phase</th><th>Registered</th></tr></thead>
+    <tbody>{% for p, st in rows %}
+      <tr><td>{% if full %}<a href="/pilot/{{ p.id }}">{{ p.name }}</a>{% else %}{{ p.name }}{% endif %}
+            {% if expert %}<div><a href="/pilot/{{ p.id }}/expert" class="src">Give blind calls</a></div>{% endif %}</td>
+          <td>{{ p.cases | length }}</td>
+          <td>{{ 'test complete' if st.test_complete else 'testing' if st.test_started else 'frozen — ready for test' if st.frozen else 'calibration' }}</td>
+          <td class="src">{{ st.registered_at[:10] }} by {{ p.created_by }}</td></tr>
+    {% endfor %}</tbody>
+  </table>{% endif %}
+</div>
+{% if full %}
+<form method="post" action="/pilots/preview" enctype="multipart/form-data" class="card">
+  <h3 style="margin:0 0 6px">New pilot from a CSV of past cases</h3>
+  <p class="src" style="margin:0 0 8px">One line per case, columns <code>asset</code> (asset id, case reference or
+    publication number — the asset must already be in the portfolio), <code>as_of</code> (assessment date, YYYY-MM-DD),
+    <code>outcome</code> ({{ (cfg.good_outcomes + cfg.bad_outcomes) | join(', ') }}), <code>outcome_date</code>,
+    <code>outcome_source</code> (decision, contract, register…). At least {{ cfg.min_cases }} cases and
+    {{ cfg.min_per_class }} good and bad; the assessment date at least {{ cfg.min_gap_days }} days before the outcome.
+    Real cases only in a production instance.</p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+    <div><label for="pn">Name</label><input id="pn" name="name" required></div>
+    <div><label for="pf">Cases (CSV)</label><input id="pf" type="file" name="file" accept=".csv,text/csv" required></div>
+    <button type="submit">Check the file</button>
+  </div>
+</form>
+{% endif %}
+{% endblock %}
