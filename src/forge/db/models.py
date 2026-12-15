@@ -1271,3 +1271,36 @@ class DossierFact(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
 
     document: Mapped[AssetDocument] = relationship(back_populates="facts")
+
+
+class AssessmentItem(Base):
+    """One line of the technology assessment card (reliability plan T26) that the
+    Engine reads from the asset's own text or a dossier document: the core function,
+    an advantage over a NAMED alternative, or a limit — each with the verbatim quote
+    and the source it comes from (rule 1). ``basis`` says whether the source only
+    claims it (patent, disclosure) or reports it (test report, deliverable…).
+    Performance and missing evidence are not stored here: they are computed from the
+    dossier facts and the record (inventor TRL check, screening) every time."""
+
+    __tablename__ = "assessment_item"
+    __table_args__ = (Index("ix_assessment_item_asset", "asset_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    asset_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("asset.id", ondelete="CASCADE"), nullable=False)
+    document_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("asset_document.id", ondelete="CASCADE"), nullable=True)
+    section: Mapped[str] = mapped_column(String(16), nullable=False)  # function | advantage | limit
+    statement: Mapped[str] = mapped_column(Text, nullable=False)
+    quote: Mapped[str] = mapped_column(Text, nullable=False)
+    source_ref: Mapped[str] = mapped_column(String(80), nullable=False)  # asset:<field> | document:<id>
+    compared_with: Mapped[str | None] = mapped_column(Text, nullable=True)
+    basis: Mapped[str] = mapped_column(String(16), nullable=False)  # claimed | reported
+    origin: Mapped[str] = mapped_column(String(16), nullable=False, default="llm")
+    model: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="active")
+    rejected_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    rejected_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+    document: Mapped[AssetDocument | None] = relationship()

@@ -1176,3 +1176,47 @@ def test_dossier_llm_failure_keeps_the_document(client, session, monkeypatch):
     doc = session.query(AssetDocument).one()
     assert doc.read_status == "failed" and "provider down" in doc.read_note
     assert "Read with the Engine" in client.get(f"/asset/{asset.id}").text
+
+
+# -- technology assessment card (T26) -----------------------------------------------
+def test_technology_card_on_the_asset_page(client, session, monkeypatch):
+    from forge.db.models import Asset, AssessmentItem, AssetType
+    from forge.web import adding
+
+    from .test_assessment import ABSTRACT, ITEMS, CardLLM
+
+    a = Asset(asset_type=AssetType.patent, source_layer="L1.test", title="Synthetic NV", abstract=ABSTRACT)
+    session.add(a)
+    session.commit()
+    monkeypatch.setenv("FORGE_ROLE", "viewer")
+    page = client.get(f"/asset/{a.id}").text
+    assert 'id="card"' in page and "not yet read by the Engine" in page and "Missing evidence" in page
+    assert "Read the texts" not in page  # viewers cannot run it
+    assert client.post(f"/asset/{a.id}/flow/assess").status_code == 403
+
+    monkeypatch.setenv("FORGE_ROLE", "analyst")
+    monkeypatch.delenv("FORGE_LLM_API_KEY", raising=False)
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    r = client.post(f"/asset/{a.id}/flow/assess", follow_redirects=False)
+    assert "cannot%20read%20the%20texts" in r.headers["location"] and r.headers["location"].endswith("#card")
+
+    monkeypatch.setattr(adding, "document_llm", lambda config_dir, gov: (CardLLM(ITEMS[:4]), ""))
+    r = client.post(f"/asset/{a.id}/flow/assess", follow_redirects=False)
+    assert "3%20quoted%20line" in r.headers["location"]
+    page = client.get(f"/asset/{a.id}").text
+    assert "vs SQUID magnetometers" in page and "claimed" in page and "read by the Engine (fake-model)" in page
+    item = session.query(AssessmentItem).filter_by(section="advantage").one()
+    client.post(f"/asset/{a.id}/flow/assessment/{item.id}/reject")
+    session.expire_all()
+    assert session.get(AssessmentItem, item.id).status == "rejected"
+    assert "vs SQUID magnetometers" not in client.get(f"/asset/{a.id}").text
+
+    class Boom:
+        def complete(self, *a, **k):
+            raise RuntimeError("provider down")
+
+    monkeypatch.setattr(adding, "document_llm", lambda config_dir, gov: (Boom(), ""))
+    r = client.post(f"/asset/{a.id}/flow/assess", follow_redirects=False)
+    assert "previous%20card%20is%20unchanged" in r.headers["location"]
+    session.expire_all()
+    assert session.query(AssessmentItem).filter_by(status="active").count() == 2

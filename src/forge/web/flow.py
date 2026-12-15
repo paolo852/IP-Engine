@@ -79,6 +79,7 @@ def asset_flow_context(session, asset, principal, can, cfgs: dict, *, today: dat
     """Everything the stepper page needs for one asset."""
     from ..db.models import Company
     from ..diagnosis import diagnose_asset
+    from ..enrichment.assessment import SECTIONS, build_card, load_assessment_config
     from ..enrichment.dossier import CONFIDENTIALITY, DOC_KINDS, EVENT_TYPES, FACT_TYPES, dossier_view
     from ..fit import ADOPTER_ROLES, REQUIRED_FIELDS, fit_gate, latest_fits, missing_for_gate
     from ..matching import build_company_lists, get_need_hypotheses
@@ -250,6 +251,10 @@ def asset_flow_context(session, asset, principal, can, cfgs: dict, *, today: dat
         "CONFIDENTIALITY": CONFIDENTIALITY,
         "FACT_TYPES": FACT_TYPES,
         "EVENT_TYPES": EVENT_TYPES,
+        # Technology assessment card (T26)
+        "card": build_card(session, asset, principal, can,
+                           load_assessment_config(f"{cfgs['config_dir']}/assessment.yaml")),
+        "SECTIONS": SECTIONS,
         "dossier_licences": ["public", "free", "synthetic"] if cfgs["gov"].mode == "development"
         else ["internal", "public", "free", "synthetic"],
     }
@@ -648,6 +653,48 @@ def register_flow_routes(app: FastAPI, *, session_factory, principal_fn, gov, cf
             session.commit()
             return "Fact rejected — kept as rejected so the Engine's precision can be measured."
         return _run(asset_id, "dossier", fn, anchor="dossier")
+
+    # -- technology assessment card (T26) ---------------------------------------------
+    @app.post("/asset/{asset_id}/flow/assess")
+    def flow_assess(asset_id: str):
+        from ..enrichment.assessment import load_assessment_config, run_assessment
+        from .adding import document_llm
+
+        def fn(session, asset, principal):
+            llm, why = document_llm(cfgs["config_dir"], gov)
+            if llm is None:
+                raise ValueError(f"the Engine cannot read the texts: {why}. Performance, limits and missing "
+                                 "evidence still come from the dossier and the record.")
+            try:
+                res = run_assessment(session, asset, llm,
+                                     cfg=load_assessment_config(f"{cfgs['config_dir']}/assessment.yaml"))
+            except ValueError:
+                raise
+            except Exception as exc:  # noqa: BLE001 - provider/network errors keep the old card
+                raise ValueError(f"the Engine could not assess it ({exc}); the previous card is unchanged")
+            session.commit()
+            dropped = f" Dropped: {'; '.join(res.dropped[:5])}." if res.dropped else ""
+            return f"Technology card updated — {len(res.kept)} quoted line(s) kept.{dropped}"
+        return _run(asset_id, "dossier", fn, anchor="card")
+
+    @app.post("/asset/{asset_id}/flow/assessment/{item_id}/reject")
+    def flow_assessment_reject(asset_id: str, item_id: str, note: str = Form("")):
+        from ..db.models import AssessmentItem
+        from ..enrichment.assessment import reject_item
+
+        def fn(session, asset, principal):
+            try:
+                item = session.get(AssessmentItem, uuid.UUID(item_id))
+            except ValueError:
+                item = None
+            if item is None or item.asset_id != asset.id:
+                raise ValueError("unknown line")
+            if item.document_id is not None:
+                _doc(session, asset, str(item.document_id), principal)  # confidentiality check
+            reject_item(session, item, by=principal.name, note=note)
+            session.commit()
+            return "Line rejected — kept as rejected so the Engine's precision can be measured."
+        return _run(asset_id, "dossier", fn, anchor="card")
 
     # -- renewal ----------------------------------------------------------------
     @app.post("/asset/{asset_id}/flow/renewal")

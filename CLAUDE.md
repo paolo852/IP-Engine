@@ -272,6 +272,10 @@ Reliability plan (docs/reliability-plan.md) — make each capability checkable a
   checked against it, else dropped/undated and listed); no TRL, no contacts; Engine vs person attribution;
   rejected facts kept for precision; confidential documents only for owner + view_confidential; audited.
 - **T26** Technology assessment card (function, demonstrated performance, advantages, limits, missing evidence).
+  Done: card on the asset page; function/advantages/limits read by the Engine from the asset text + dossier,
+  each quoted (an advantage must name the alternative, in the quote; "claimed" by a patent vs "reported" by
+  a test); performance only from dossier facts; missing evidence = config/assessment.yaml checklist on the
+  record (incl. the inventor's TRL check, never estimated); lines rejectable; confidential sources hidden; audited.
 - **T27** Applications with the requirement gap (current solution, minimum performance, gap; unsourced
   requirement = "assumed — to verify"); attribution Engine vs person.
 - **T28** Company discovery beyond the graph: CORDIS for-profit participants + neighbouring-patent

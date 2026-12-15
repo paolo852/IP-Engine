@@ -197,6 +197,20 @@ def audit_asset(session: Session, asset_id: uuid.UUID) -> AssetAudit | None:
             audit.violations.append(f"dossier fact '{f.statement[:60]}' has a quote not found in "
                                     f"{doc.filename} (rule 1)")
 
+    # 6. Technology assessment card (T26) — each active line's quote must be in its source.
+    from ..db.models import AssessmentItem
+
+    for it in session.execute(select(AssessmentItem).where(AssessmentItem.asset_id == asset.id,
+                                                           AssessmentItem.status == "active")).scalars():
+        kind, _, ref = it.source_ref.partition(":")
+        text = (it.document.text if it.document is not None else "") if kind == "document" else \
+            (getattr(asset, ref, None) or "")
+        claim = f"card {it.section}: {it.statement[:60]}"
+        audit.traces.append(ClaimTrace("assessment", claim, [it.source_ref]))
+        if not it.quote or _norm(it.quote) not in _norm(text):
+            audit.violations.append(f"card line '{it.statement[:60]}' has a quote not found in "
+                                    f"{it.source_ref} (rule 1)")
+
     return audit
 
 

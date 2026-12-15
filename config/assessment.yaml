@@ -1,0 +1,51 @@
+# Technology assessment card (reliability plan T26). Config, not code (rule 3).
+# The Engine reads the asset's text and its dossier documents for the core function,
+# advantages over a named alternative and limits; performance comes from the dossier
+# facts; "missing evidence" is this checklist, evaluated on the record every time.
+max_chars: 40000          # total text sent to the model (asset fields + dossier documents)
+max_items: 12             # advantages + limits kept per run
+# Words that show a test happened outside the lab (in a fact's statement, quote or conditions).
+outside_lab_words: [field, pilot, site, plant, industrial, operational, in situ, real-world, customer, offshore, on-site]
+
+# Each check passes when ANY of its conditions holds; a condition holds when ALL its keys hold:
+#   fact: <dossier fact type>      detail: <key present in the fact's details>
+#   words: outside_lab_words        item: <card section with an active Engine item>
+#   trl_check: true (the inventor's TRL check is recorded — never estimated, rule 5)
+#   screening_rights: [statuses the TTO screening has recorded]
+evidence_checks:
+  - id: measured_performance
+    label: Measured performance
+    any_of: [{fact: performance}]
+    how: Ask the inventor for the test report or lab data with measured values and add it to the dossier.
+  - id: test_conditions
+    label: Conditions of the tests
+    any_of: [{fact: performance, detail: conditions}]
+    how: Record how the performance was measured (lab, field, simulation, sample size).
+  - id: outside_lab
+    label: Tested outside the lab
+    any_of: [{fact: prototype, words: outside_lab_words}, {fact: performance, words: outside_lab_words}]
+    how: Ask whether a prototype was tried on a real site or with a company; add the report or the history.
+  - id: comparison
+    label: Comparison with the current alternative
+    any_of: [{item: advantage}]
+    how: Find what users do today and add a document that compares the asset with it.
+  - id: cost
+    label: Cost data
+    any_of: [{fact: cost}]
+    how: Ask the inventor for the cost of the prototype or of the materials.
+  - id: limits
+    label: Known limits
+    any_of: [{fact: limit}, {item: limit}]
+    how: Ask the inventor what does not work yet and under which conditions it fails.
+  - id: inventor_trl
+    label: Inventor's TRL check
+    any_of: [{trl_check: true}]
+    how: Send the inventor the TRL micro-check (Step 3); the Engine never estimates TRL.
+  - id: rights
+    label: Rights situation
+    any_of: [{fact: rights}, {screening_rights: [clear, co_ownership_unresolved, restricted]}]
+    how: The TTO confirms ownership, co-owners and existing agreements at screening.
+  - id: team
+    label: Team and know-how holder
+    any_of: [{fact: team}, {know_how_holder: true}]
+    how: Ask who holds the know-how today and whether they are available.

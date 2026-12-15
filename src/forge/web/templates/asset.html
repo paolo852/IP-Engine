@@ -371,6 +371,45 @@
 {% endif %}
 </div>
 
+
+<!-- technology assessment card (T26) ------------------------------------------>
+<div class="card" id="card" style="margin:0">
+  <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap">
+    <h2 style="margin:0">Technology</h2>
+    <span class="src">{% if card.assessed_at %}read by the Engine{% if card.model %} ({{ card.model }}){% endif %} on {{ card.assessed_at.strftime('%-d %b %Y') }}{% else %}not yet read by the Engine{% endif %}</span>
+  </div>
+  {% macro cline(l, rejectable=true) %}
+    <li style="margin:0 0 6px">{{ l.statement }}{% if l.compared_with %} <span class="muted">— vs {{ l.compared_with }}</span>{% endif %}
+      {% if l.compared_with and l.basis == 'claimed' %}<span class="pill park" title="Stated by a patent or disclosure, not shown by a test">claimed</span>{% elif l.compared_with and l.basis == 'reported' %}<span class="pill license" title="Reported by a test report, deliverable or publication">reported</span>{% endif %}
+      {% if l.conditions %}<span class="muted"> · conditions: {{ l.conditions }}</span>{% endif %}
+      <br><span class="src">“{{ l.quote }}” ← {{ l.source }}{% if l.date %} · {{ l.date }}{% endif %} · {{ l.origin }}{% if l.synthetic %} · <span class="pill watch">synthetic data</span>{% endif %}</span>
+      {% if rejectable and l.item_id and can_dossier %}<form method="post" action="/asset/{{ asset.id }}/flow/assessment/{{ l.item_id }}/reject" style="display:inline;margin:0 0 0 6px"><button type="submit" class="btn-sm ghost" title="The quote does not support this line">Reject</button></form>{% endif %}
+    </li>
+  {% endmacro %}
+  <h3>What it does</h3>
+  {% if card.function %}<ul style="margin:0;padding-left:18px">{{ cline(card.function) }}</ul>{% else %}<p class="muted" style="margin:0">No description yet.</p>{% endif %}
+  <h3>Demonstrated performance</h3>
+  {% if card.performance %}<ul style="margin:0;padding-left:18px">{% for l in card.performance %}{{ cline(l, false) }}{% endfor %}</ul>
+  {% else %}<p class="muted" style="margin:0">None in the dossier — a claim in the patent is not a demonstration.</p>{% endif %}
+  <h3>Advantages over alternatives</h3>
+  {% if card.advantages %}<ul style="margin:0;padding-left:18px">{% for l in card.advantages %}{{ cline(l) }}{% endfor %}</ul>
+  {% else %}<p class="muted" style="margin:0">No advantage over a named alternative found in the texts.</p>{% endif %}
+  <h3>Limits</h3>
+  {% if card.limits %}<ul style="margin:0;padding-left:18px">{% for l in card.limits %}{{ cline(l) }}{% endfor %}</ul>
+  {% else %}<p class="muted" style="margin:0">No limit stated in the texts — ask the inventor.</p>{% endif %}
+  <h3>Missing evidence {% if card.checks %}<span class="src" style="font-weight:400">· {{ card.checks | length - card.missing | length }} of {{ card.checks | length }} in place</span>{% endif %}</h3>
+  {% if card.missing %}<ul style="margin:0;padding-left:18px">{% for c in card.missing %}<li style="margin:0 0 4px"><b>{{ c.label }}</b> <span class="muted">— {{ c.how }}</span></li>{% endfor %}</ul>
+  {% else %}<p class="muted" style="margin:0">Nothing missing on the checklist.</p>{% endif %}
+  {% set present = card.checks | selectattr('ok') | list %}
+  {% if present %}<p class="src" style="margin:6px 0 0">In place: {% for c in present %}{{ c.label }} ({{ c.pointer }}){% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+  {% if card.hidden %}<p class="src" style="margin:6px 0 0">{{ card.hidden }} confidential document(s) are not shown to your role.</p>{% endif %}
+  {% if card.rejected %}<p class="src" style="margin:6px 0 0">{{ card.rejected }} line(s) rejected by people.</p>{% endif %}
+  {% if can_dossier %}
+  <form method="post" action="/asset/{{ asset.id }}/flow/assess" style="margin-top:10px"><button type="submit" class="secondary" data-busy="Reading…">↻ {{ 'Read again' if card.assessed_at else 'Read the texts' }} (function, advantages, limits)</button></form>
+  {% endif %}
+  <p class="src" style="margin:8px 0 0">Every line quotes its source. Performance comes only from the dossier; the Engine never estimates TRL.</p>
+</div>
+
 <!-- details in tabs ------------------------------------------------------------>
 <div class="card tabs" style="margin:0">
   <div role="tablist" aria-label="Details" class="tablist">
