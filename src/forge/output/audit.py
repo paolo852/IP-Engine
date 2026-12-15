@@ -183,6 +183,20 @@ def audit_asset(session: Session, asset_id: uuid.UUID) -> AssetAudit | None:
                 f"need hypothesis for '{h.company.name}' has no source pointer (rule 1)"
             )
 
+    # 5. Dossier facts (T25) — each active fact's quote must still be in its document.
+    from ..db.models import DossierFact
+    from ..enrichment.doc_extraction import _norm
+
+    facts = session.execute(select(DossierFact).where(DossierFact.asset_id == asset.id,
+                                                      DossierFact.status == "active")).scalars()
+    for f in facts:
+        doc = f.document
+        claim = f"dossier {f.fact_type}: {f.statement[:60]}"
+        audit.traces.append(ClaimTrace("dossier", claim, [f"{doc.filename} (sha256 {doc.sha256[:10]})"]))
+        if not f.quote or _norm(f.quote) not in _norm(doc.text):
+            audit.violations.append(f"dossier fact '{f.statement[:60]}' has a quote not found in "
+                                    f"{doc.filename} (rule 1)")
+
     return audit
 
 

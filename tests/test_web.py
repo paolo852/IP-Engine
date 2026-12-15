@@ -1059,3 +1059,120 @@ def test_mock_funding_is_labelled_synthetic_on_the_asset_page(client, seeded, mo
     assert ev is not None and ev.snippet.startswith("[synthetic demo data]")
     page = client.get(f"/asset/{ev.asset_id}").text
     assert "synthetic data</span>" in page
+
+
+# -- asset dossier (T25) ----------------------------------------------------------
+_TRIAL = (b"Synthetic test report (invented data).\nThe prototype reached a sensitivity of 1.2 nT at 25 C.\n"
+          b"Above 60 C the signal degrades.\n")
+
+
+class _FakeDossierLLM:
+    model = "fake-model"
+
+    def complete(self, system, user, *, json_schema=None, max_tokens=None):
+        import json as _json
+
+        from forge.llm.provider import LLMResponse
+
+        return LLMResponse(model="fake-model", usage={}, text=_json.dumps({"facts": [
+            {"type": "performance", "statement": "Sensitivity of 1.2 nT at 25 C.",
+             "quote": "The prototype reached a sensitivity of 1.2 nT at 25 C."},
+            {"type": "limit", "statement": "Fails at 90 C.", "quote": "fails at 90 C"},
+        ]}))
+
+
+def _dossier_asset(session):
+    from forge.db.models import Asset, AssetType
+
+    a = Asset(asset_type=AssetType.patent, source_layer="L1.test", title="Synthetic sensor")
+    session.add(a)
+    session.commit()
+    return a
+
+
+def _upload(client, asset, **data):
+    form = {"kind": "test_results", "doc_date": "2023-03-20", "confidentiality": "internal",
+            "licence": "synthetic"}
+    form.update(data)
+    return client.post(f"/asset/{asset.id}/flow/document", data=form,
+                       files={"file": ("trial.txt", _TRIAL, "text/plain")}, follow_redirects=False)
+
+
+def test_dossier_upload_reads_quoted_facts_and_shows_them(client, session, monkeypatch):
+    from forge.web import flow as _flow  # noqa: F401
+    from forge.web import adding
+
+    monkeypatch.setenv("FORGE_ROLE", "analyst")
+    monkeypatch.setenv("FORGE_USER", "ana")
+    monkeypatch.setattr(adding, "document_llm", lambda config_dir, gov: (_FakeDossierLLM(), ""))
+    asset = _dossier_asset(session)
+    r = _upload(client, asset)
+    assert r.status_code == 303 and r.headers["location"].endswith("#dossier")
+    assert "kept 1 quoted fact" in r.headers["location"].replace("%20", " ")
+    page = client.get(f"/asset/{asset.id}").text
+    assert "Sensitivity of 1.2 nT at 25 C." in page and "read by the Engine" in page
+    assert "Fails at 90 C." not in page
+    assert 'id="tab-dossier"' in page and "synthetic data" in page
+    # the same file again is refused, with the reason
+    again = _upload(client, asset)
+    assert "already%20in%20the%20dossier" in again.headers["location"]
+
+
+def test_dossier_without_llm_key_keeps_the_document_and_allows_manual_facts(client, session, monkeypatch):
+    from forge.db.models import AssetDocument
+
+    monkeypatch.setenv("FORGE_ROLE", "researcher")
+    monkeypatch.setenv("FORGE_USER", "elena")
+    monkeypatch.delenv("FORGE_LLM_API_KEY", raising=False)
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    asset = _dossier_asset(session)
+    r = _upload(client, asset)
+    assert "not%20read%20by%20the%20Engine" in r.headers["location"]
+    doc = session.query(AssetDocument).one()
+    assert doc.read_status == "not_read"
+    ok = client.post(f"/asset/{asset.id}/flow/document/{doc.id}/fact", data={
+        "fact_type": "limit", "statement": "Degrades above 60 C.", "quote": "Above 60 C the signal degrades."},
+        follow_redirects=False)
+    assert "Fact%20added" in ok.headers["location"]
+    bad = client.post(f"/asset/{asset.id}/flow/document/{doc.id}/fact", data={
+        "fact_type": "limit", "statement": "Breaks.", "quote": "it breaks"}, follow_redirects=False)
+    assert "quote%20not%20found" in bad.headers["location"]
+    assert "added by elena" in client.get(f"/asset/{asset.id}").text
+
+
+def test_dossier_permissions_and_confidential_documents(client, session, monkeypatch):
+    monkeypatch.setenv("FORGE_ROLE", "viewer")
+    asset = _dossier_asset(session)
+    assert _upload(client, asset).status_code == 403
+    monkeypatch.setenv("FORGE_ROLE", "tto")
+    monkeypatch.setenv("FORGE_USER", "giulia")
+    monkeypatch.delenv("FORGE_LLM_API_KEY", raising=False)
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    _upload(client, asset, confidentiality="confidential", title="Confidential trial")
+    assert "Confidential trial" in client.get(f"/asset/{asset.id}").text
+    monkeypatch.setenv("FORGE_ROLE", "analyst")
+    monkeypatch.setenv("FORGE_USER", "ana")
+    page = client.get(f"/asset/{asset.id}").text
+    assert "Confidential trial" not in page and "1 confidential document(s) hidden" in page
+    # development: an internal document cannot carry a public licence; real ones are refused
+    r = _upload(client, asset, licence="public")
+    assert "cannot%20carry%20a%20public%20licence" in r.headers["location"]
+
+
+def test_dossier_llm_failure_keeps_the_document(client, session, monkeypatch):
+    from forge.db.models import AssetDocument
+    from forge.web import adding
+
+    class Boom:
+        def complete(self, *a, **k):
+            raise RuntimeError("provider down")
+
+    monkeypatch.setenv("FORGE_ROLE", "analyst")
+    monkeypatch.setattr(adding, "document_llm", lambda config_dir, gov: (Boom(), ""))
+    asset = _dossier_asset(session)
+    r = _upload(client, asset)
+    assert "could%20not%20read%20it" in r.headers["location"]
+    session.expire_all()
+    doc = session.query(AssetDocument).one()
+    assert doc.read_status == "failed" and "provider down" in doc.read_note
+    assert "Read with the Engine" in client.get(f"/asset/{asset.id}").text

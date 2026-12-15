@@ -267,7 +267,10 @@ New capability — need-matching, graph, routing:
   funding labelled "synthetic demo data" everywhere it travels. Done.
 Reliability plan (docs/reliability-plan.md) — make each capability checkable and measured in use:
 - **T25** Asset dossier: several dated documents per asset (public/internal/confidential), read into
-  dated, quoted facts (performance, limits, prototype, cost, team, rights, history events).
+  dated, quoted facts (performance, limits, prototype, cost, team, rights, history events). Done: Dossier tab
+  (config/dossier.yaml, permission `dossier`); each fact keeps its verbatim quote (numbers, company, year
+  checked against it, else dropped/undated and listed); no TRL, no contacts; Engine vs person attribution;
+  rejected facts kept for precision; confidential documents only for owner + view_confidential; audited.
 - **T26** Technology assessment card (function, demonstrated performance, advantages, limits, missing evidence).
 - **T27** Applications with the requirement gap (current solution, minimum performance, gap; unsourced
   requirement = "assumed — to verify"); attribution Engine vs person.

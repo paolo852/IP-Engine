@@ -375,6 +375,7 @@
 <div class="card tabs" style="margin:0">
   <div role="tablist" aria-label="Details" class="tablist">
     <button type="button" role="tab" aria-selected="true" aria-controls="tab-companies" id="t-companies">Companies</button>
+    <button type="button" role="tab" aria-selected="false" aria-controls="tab-dossier" id="t-dossier">Dossier{% if dossier.documents %} <span class="src">({{ dossier.documents | length }})</span>{% endif %}</button>
     <button type="button" role="tab" aria-selected="false" aria-controls="tab-why" id="t-why">Why dormant</button>
     <button type="button" role="tab" aria-selected="false" aria-controls="tab-sources" id="t-sources">Sources</button>
     <button type="button" role="tab" aria-selected="false" aria-controls="tab-history" id="t-history">History</button>
@@ -438,6 +439,80 @@
     </div>
     <p class="src" style="margin:10px 0 0">A tie says where it comes from (type, source, layer), not an opaque number. A tie is not a need: the need is confirmed in an interview. Contacts stay hidden unless your role permits.</p>
   </div>
+  <div role="tabpanel" id="tab-dossier" aria-labelledby="t-dossier" hidden>
+    <div id="dossier"></div>
+    {% if dossier.fact_count %}
+      {% for ftype, label in FACT_TYPES.items() %}{% set rows = dossier.facts.get(ftype, []) %}{% if rows %}
+      <p class="src" style="margin:8px 0 4px;font-weight:600">{{ label }}</p>
+      {% for f, d in rows %}
+      <div class="fact" style="margin:0 0 8px;font-size:13.5px">
+        <b>{{ f.statement }}</b>{% if f.details and f.details.event_type %} <span class="pill">{{ EVENT_TYPES.get(f.details.event_type, f.details.event_type) }}</span>{% endif %}
+        {% if f.details and f.details.conditions %}<span class="muted"> · conditions: {{ f.details.conditions }}</span>{% endif %}
+        <br><span class="src">“{{ f.quote }}” ← {{ d.title }}{% if f.fact_date %} · {{ f.fact_date.isoformat() }}{% elif d.doc_date %} · document of {{ d.doc_date.isoformat() }}{% endif %}
+          · {{ 'read by the Engine' if f.origin == 'llm' else 'added by ' ~ f.created_by }}{% if d.source.licence.value == 'synthetic' %} · <span class="pill watch">synthetic data</span>{% endif %}</span>
+        {% if can_dossier %}
+        <form method="post" action="/asset/{{ asset.id }}/flow/fact/{{ f.id }}/reject" style="display:inline;margin:0 0 0 6px">
+          <input type="hidden" name="note" value=""><button type="submit" class="btn-sm ghost" title="The quote does not support this fact">Reject</button></form>
+        {% endif %}
+      </div>
+      {% endfor %}{% endif %}{% endfor %}
+    {% else %}<p class="muted" style="margin:0 0 8px">No facts in the dossier yet{% if not dossier.documents %} — add test reports, deliverables or the valorisation history{% endif %}.</p>{% endif %}
+    {% if dossier.rejected %}<p class="src" style="margin:0 0 8px">{{ dossier.rejected }} fact(s) rejected by people (kept to measure the Engine's precision).</p>{% endif %}
+
+    {% if dossier.documents %}
+    <p class="src" style="margin:12px 0 4px;font-weight:600">Documents</p>
+    {% for d in dossier.documents %}
+    <div style="margin:0 0 8px;font-size:13.5px">
+      <b>{{ d.title }}</b> <span class="src">· {{ DOC_KINDS.get(d.kind, d.kind) }}{% if d.doc_date %} · {{ d.doc_date.isoformat() }}{% endif %} · {{ d.confidentiality }} · {{ d.source.licence.value }} · {{ d.filename }} · sha256 {{ d.sha256[:10] }}… · added by {{ d.uploaded_by }}</span>
+      <br><span class="src">{% if d.read_status == 'read' %}read by the Engine{% if d.model %} ({{ d.model }}){% endif %} — {{ d.read_note }}{% else %}{{ d.read_note or d.read_status }}{% endif %}</span>
+      {% if can_dossier %}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px">
+        {% if d.text %}<form method="post" action="/asset/{{ asset.id }}/flow/document/{{ d.id }}/read" style="margin:0"><button type="submit" class="btn-sm ghost">{{ 'Read again' if d.read_status == 'read' else 'Read with the Engine' }}</button></form>{% endif %}
+        {% if d.text %}
+        <details><summary style="cursor:pointer" class="src">Add a fact by hand</summary>
+          <form method="post" action="/asset/{{ asset.id }}/flow/document/{{ d.id }}/fact" class="form" style="margin-top:6px">
+            <div class="grid2">
+              <label>Type<select name="fact_type">{% for k, v in FACT_TYPES.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+              <label>Date (optional)<input type="text" name="fact_date" placeholder="YYYY-MM-DD"></label>
+            </div>
+            <label>The fact, in one sentence<input type="text" name="statement" required></label>
+            <label>Quote — copied exactly from the document<textarea name="quote" rows="2" required></textarea></label>
+            <div class="grid2">
+              <label>History: kind (for history only)<select name="event_type"><option value="">—</option>{% for k, v in EVENT_TYPES.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+              <label>Company (if named in the quote)<input type="text" name="company"></label>
+            </div>
+            <button type="submit" class="btn-sm">Add the fact</button>
+          </form>
+        </details>
+        {% endif %}
+      </div>
+      {% endif %}
+    </div>
+    {% endfor %}
+    {% endif %}
+    {% if dossier.hidden %}<p class="src" style="margin:0 0 8px">{{ dossier.hidden }} confidential document(s) hidden — your role cannot see them.</p>{% endif %}
+
+    {% if can_dossier %}
+    <details {{ 'open' if not dossier.documents else '' }} style="margin-top:10px">
+      <summary style="cursor:pointer;font-weight:600">Add a document to the dossier</summary>
+      <form method="post" action="/asset/{{ asset.id }}/flow/document" enctype="multipart/form-data" class="form" style="margin-top:10px">
+        <label>File (PDF or text)<input type="file" name="file" required accept=".pdf,.txt,.md,text/plain,application/pdf"></label>
+        <div class="grid2">
+          <label>Kind<select name="kind">{% for k, v in DOC_KINDS.items() %}<option value="{{ k }}" {{ 'selected' if k == 'test_results' else '' }}>{{ v }}</option>{% endfor %}</select></label>
+          <label>Date of the document<input type="text" name="doc_date" placeholder="YYYY-MM-DD"></label>
+        </div>
+        <label>Title (optional)<input type="text" name="title"></label>
+        <div class="grid2">
+          <label>Who may see it<select name="confidentiality">{% for k, v in CONFIDENTIALITY.items() %}<option value="{{ k }}" {{ 'selected' if k == 'internal' else '' }}>{{ v }}</option>{% endfor %}</select></label>
+          <label>Licence<select name="licence">{% for l in dossier_licences %}<option value="{{ l }}" {{ 'selected' if l == 'synthetic' else '' }}>{{ l }}</option>{% endfor %}</select></label>
+        </div>
+        {% if mode == 'development' %}<p class="src" style="margin:6px 0">Development instance: synthetic or public documents only — real internal or confidential documents enter only in the EU-hosted production instance.</p>{% endif %}
+        <p class="src" style="margin:6px 0">The Engine reads the document into dated facts (performance, limits, prototype, cost, team, rights, history). Each fact keeps the exact quote it comes from; a fact whose quote is not in the document is dropped. It never estimates TRL.</p>
+        <button type="submit" class="btn-sm">Add and read</button>
+      </form>
+    </details>
+    {% endif %}
+  </div>
   <div role="tabpanel" id="tab-why" aria-labelledby="t-why" hidden>
     {% if screening %}<p style="margin:0 0 8px"><b>{{ barrier_labels.get(screening.inactivity_reason, screening.inactivity_reason.replace('_', ' ')) }}</b> — {{ 'confirmed by the TTO' if screening.reason_source == 'engine_confirmed' else 'set by the TTO' }} on {{ screening.checked_at.strftime('%-d %b %Y') }}</p>{% endif %}
     {% for f in diagnosis.findings if f.status.value == 'indicated' %}
@@ -459,10 +534,15 @@
 <script>
   (function () {
     var tabs = document.querySelectorAll('.tabs [role=tab]');
-    tabs.forEach(function (t) { t.addEventListener('click', function () {
+    function show(t) {
       tabs.forEach(function (o) { o.setAttribute('aria-selected', o === t ? 'true' : 'false');
         document.getElementById(o.getAttribute('aria-controls')).hidden = o !== t; });
-    }); });
+    }
+    tabs.forEach(function (t) { t.addEventListener('click', function () { show(t); }); });
+    // A link or redirect to #<anchor> inside a tab opens that tab (e.g. #dossier after an upload).
+    var target = location.hash && document.getElementById(location.hash.slice(1));
+    var panel = target && target.closest('[role=tabpanel]');
+    if (panel) { var t = document.querySelector('[aria-controls="' + panel.id + '"]'); if (t) { show(t); target.scrollIntoView(); } }
   })();
 </script>
 </section>

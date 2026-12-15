@@ -1209,3 +1209,65 @@ class FollowUp(Base):
     sent_by: Mapped[str] = mapped_column(String(128), nullable=False)
     sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
     company: Mapped[Company] = relationship()
+
+
+class AssetDocument(Base):
+    """One dated document in an asset's dossier (reliability plan T25).
+
+    Kind and date say what the document is and when it was true; ``confidentiality``
+    says who may see it (public / internal / confidential — confidential only for
+    view_confidential and the uploader). ``sha256`` identifies the file; the text is
+    kept so every fact read from it can be re-checked against its quote. The licence
+    lives on ``source`` (development: synthetic/public only, rule 6)."""
+
+    __tablename__ = "asset_document"
+    __table_args__ = (Index("ix_asset_document_asset", "asset_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    asset_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("asset.id", ondelete="CASCADE"), nullable=False)
+    source_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("source.id"), nullable=False)
+    kind: Mapped[str] = mapped_column(String(32), nullable=False)
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    doc_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    confidentiality: Mapped[str] = mapped_column(String(16), nullable=False, default="internal")
+    filename: Mapped[str] = mapped_column(Text, nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    read_status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    read_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    model: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    uploaded_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+    source: Mapped[Source] = relationship()
+    facts: Mapped[list["DossierFact"]] = relationship(back_populates="document", cascade="all, delete-orphan",
+                                                      order_by="DossierFact.created_at")
+
+
+class DossierFact(Base):
+    """A dated fact read from a dossier document, with the verbatim quote that shows
+    it (rule 1). ``origin`` says who stated it: the Engine (llm) or a person (manual)
+    — the attribution the reliability plan measures. A rejected fact is kept, marked
+    with who rejected it, so the Engine's precision can be counted."""
+
+    __tablename__ = "dossier_fact"
+    __table_args__ = (Index("ix_dossier_fact_asset", "asset_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    asset_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("asset.id", ondelete="CASCADE"), nullable=False)
+    document_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("asset_document.id", ondelete="CASCADE"),
+                                                   nullable=False)
+    fact_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    statement: Mapped[str] = mapped_column(Text, nullable=False)
+    quote: Mapped[str] = mapped_column(Text, nullable=False)
+    details: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    fact_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    origin: Mapped[str] = mapped_column(String(16), nullable=False)  # llm | manual
+    model: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="active")  # active | rejected
+    rejected_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    rejected_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+    document: Mapped[AssetDocument] = relationship(back_populates="facts")

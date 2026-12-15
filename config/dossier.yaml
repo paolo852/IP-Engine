@@ -1,0 +1,6 @@
+# Asset dossier (reliability plan T25): documents per asset, read into quoted facts.
+# Config, not code (rule 3): how much of each document the LLM reads and how many
+# facts it may return per document. Fact types are the fixed schema of the dossier.
+max_chars: 30000      # first part of each document sent to the model
+max_facts: 40         # facts kept per document (the rest are listed as dropped)
+max_upload_mb: 20     # larger files are refused

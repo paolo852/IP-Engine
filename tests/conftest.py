@@ -14,6 +14,8 @@ from forge.db.base import create_db_engine, make_session_factory
 from ._pg import PostgresUnavailable, start_embedded
 
 _TABLES = (
+    "dossier_fact",
+    "asset_document",
     "follow_up",
     "snooze",
     "ws_match_event",

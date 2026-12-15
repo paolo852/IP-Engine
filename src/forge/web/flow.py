@@ -10,7 +10,7 @@ import uuid
 from datetime import date, timedelta
 from urllib.parse import quote
 
-from fastapi import FastAPI, Form, HTTPException
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import RedirectResponse
 
 from ..governance import AuthorizationError, authorize
@@ -79,6 +79,7 @@ def asset_flow_context(session, asset, principal, can, cfgs: dict, *, today: dat
     """Everything the stepper page needs for one asset."""
     from ..db.models import Company
     from ..diagnosis import diagnose_asset
+    from ..enrichment.dossier import CONFIDENTIALITY, DOC_KINDS, EVENT_TYPES, FACT_TYPES, dossier_view
     from ..fit import ADOPTER_ROLES, REQUIRED_FIELDS, fit_gate, latest_fits, missing_for_gate
     from ..matching import build_company_lists, get_need_hypotheses
     from ..routing import MATRIX, PATH_LABELS, READINESS_LABELS, VEHICLE_LABELS, compute_routing
@@ -242,6 +243,15 @@ def asset_flow_context(session, asset, principal, can, cfgs: dict, *, today: dat
         "can_verify_tie": can(principal, "verify_tie"),
         "TIE_TYPES": [t.value for t in RelationshipType],
         "TRACK_WORDS": TRACK_WORDS,
+        # Asset dossier (T25): dated documents and the quoted facts read from them
+        "dossier": dossier_view(session, asset.id, principal, can),
+        "can_dossier": can(principal, "dossier"),
+        "DOC_KINDS": DOC_KINDS,
+        "CONFIDENTIALITY": CONFIDENTIALITY,
+        "FACT_TYPES": FACT_TYPES,
+        "EVENT_TYPES": EVENT_TYPES,
+        "dossier_licences": ["public", "free", "synthetic"] if cfgs["gov"].mode == "development"
+        else ["internal", "public", "free", "synthetic"],
     }
 
 
@@ -515,6 +525,129 @@ def register_flow_routes(app: FastAPI, *, session_factory, principal_fn, gov, cf
             verify_tie(session, rel, by=principal.name)
             return f"Tie with {rel.company.name} verified."
         return _run(asset_id, "verify_tie", fn, anchor="companies")
+
+    # -- asset dossier (T25) --------------------------------------------------------
+    def _dossier_settings() -> dict:
+        from ..config import _read_yaml
+
+        try:
+            return dict(_read_yaml(f"{cfgs['config_dir']}/dossier.yaml") or {})
+        except Exception:  # noqa: BLE001 - defaults below
+            return {}
+
+    def _read_into_facts(session, doc) -> str:
+        """Read a stored document with the LLM; a missing key or a failure never loses the document."""
+        from ..enrichment.dossier import DossierError, mark_unread, read_document
+        from .adding import document_llm
+
+        if not doc.text.strip():
+            return "no text could be read from the file (a scanned image?) — there is nothing to quote from"
+        llm, why = document_llm(cfgs["config_dir"], gov)
+        if llm is None:
+            mark_unread(doc, "not_read", f"not read — {why}")
+            return f"not read by the Engine: {why}. You can add facts by hand, each with its quote."
+        st = _dossier_settings()
+        try:
+            res = read_document(session, doc, llm, max_chars=int(st.get("max_chars", 30000)),
+                                max_facts=int(st.get("max_facts", 40)))
+        except Exception as exc:  # noqa: BLE001 - provider/network/model errors keep the document
+            session.rollback()
+            mark_unread(doc, "failed", f"reading failed: {exc}")
+            return f"the Engine could not read it ({exc}); you can retry or add facts by hand."
+        dropped = f"; dropped: {'; '.join(res.dropped[:5])}" if res.dropped else ""
+        return f"the Engine kept {len(res.kept)} quoted fact(s){dropped}."
+
+    def _doc(session, asset, doc_id: str, principal):
+        from ..db.models import AssetDocument
+        from ..enrichment.dossier import may_see
+
+        try:
+            doc = session.get(AssetDocument, uuid.UUID(doc_id))
+        except ValueError:
+            doc = None
+        if doc is None or doc.asset_id != asset.id or not may_see(doc, principal, lambda p, perm: _can(p, perm)):
+            raise ValueError("unknown document")
+        return doc
+
+    def _can(p, perm) -> bool:
+        try:
+            authorize(p, perm, gov)
+            return True
+        except AuthorizationError:
+            return False
+
+    def _date(text: str, label: str):
+        text = (text or "").strip()
+        if not text:
+            return None
+        try:
+            return date.fromisoformat(text)
+        except ValueError:
+            raise ValueError(f"{label}: {text!r} is not a date (YYYY-MM-DD)")
+
+    @app.post("/asset/{asset_id}/flow/document")
+    def flow_document(asset_id: str, file: UploadFile = File(...), kind: str = Form("other"),
+                      title: str = Form(""), doc_date: str = Form(""), confidentiality: str = Form("internal"),
+                      licence: str = Form("synthetic")):
+        from ..enrichment.dossier import DOC_KINDS, add_document
+
+        raw = file.file.read()
+        filename = (file.filename or "document").rsplit("/", 1)[-1]
+        limit = int(_dossier_settings().get("max_upload_mb", 20)) * 1024 * 1024
+
+        def fn(session, asset, principal):
+            if len(raw) > limit:
+                raise ValueError(f"the file is larger than {limit // (1024 * 1024)} MB")
+            doc = add_document(session, asset, filename=filename, raw=raw, kind=kind, title=title,
+                               doc_date=_date(doc_date, "Document date"), confidentiality=confidentiality,
+                               licence=licence, by=principal.name, gov=gov)
+            session.commit()
+            outcome = _read_into_facts(session, doc)
+            session.commit()
+            return f"{DOC_KINDS[kind]} “{doc.title}” added to the dossier — {outcome}"
+        return _run(asset_id, "dossier", fn, anchor="dossier")
+
+    @app.post("/asset/{asset_id}/flow/document/{doc_id}/read")
+    def flow_document_read(asset_id: str, doc_id: str):
+        def fn(session, asset, principal):
+            doc = _doc(session, asset, doc_id, principal)
+            outcome = _read_into_facts(session, doc)
+            session.commit()
+            return f"“{doc.title}” read again — {outcome}"
+        return _run(asset_id, "dossier", fn, anchor="dossier")
+
+    @app.post("/asset/{asset_id}/flow/document/{doc_id}/fact")
+    def flow_fact(asset_id: str, doc_id: str, fact_type: str = Form(...), statement: str = Form(""),
+                  quote: str = Form(""), fact_date: str = Form(""), event_type: str = Form(""),
+                  company: str = Form("")):
+        from ..enrichment.dossier import add_manual_fact
+
+        def fn(session, asset, principal):
+            doc = _doc(session, asset, doc_id, principal)
+            add_manual_fact(session, doc, fact_type=fact_type, statement=statement, quote=quote,
+                            fact_date=_date(fact_date, "Fact date"), by=principal.name,
+                            event_type=event_type, company=company)
+            session.commit()
+            return f"Fact added to the dossier from “{doc.title}”, signed by you."
+        return _run(asset_id, "dossier", fn, anchor="dossier")
+
+    @app.post("/asset/{asset_id}/flow/fact/{fact_id}/reject")
+    def flow_fact_reject(asset_id: str, fact_id: str, note: str = Form("")):
+        from ..db.models import DossierFact
+        from ..enrichment.dossier import reject_fact
+
+        def fn(session, asset, principal):
+            try:
+                fact = session.get(DossierFact, uuid.UUID(fact_id))
+            except ValueError:
+                fact = None
+            if fact is None or fact.asset_id != asset.id:
+                raise ValueError("unknown fact")
+            _doc(session, asset, str(fact.document_id), principal)  # confidentiality check
+            reject_fact(session, fact, by=principal.name, note=note)
+            session.commit()
+            return "Fact rejected — kept as rejected so the Engine's precision can be measured."
+        return _run(asset_id, "dossier", fn, anchor="dossier")
 
     # -- renewal ----------------------------------------------------------------
     @app.post("/asset/{asset_id}/flow/renewal")

@@ -51,6 +51,8 @@ PERMISSIONS = frozenset(
         "open_capability",
         "submit_need",
         "view_confidential",
+        # Asset dossier (T25): add documents, add or reject the facts read from them.
+        "dossier",
         "admin",
     }
 )
