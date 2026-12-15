@@ -163,3 +163,19 @@ def test_cli_loads_a_local_export(tmp_path, monkeypatch, capsys):
     assert cli.main(["public-funding", "load", "--file", src]) == 0
     assert "4 projects (1 EIC)" in capsys.readouterr().out
     assert len(load_corpus("data/cordis_projects.jsonl.gz")) == 4
+
+
+def test_streamed_zip_handles_quoted_multiline_fields_and_orgs(tmp_path):
+    z = tmp_path / "cordis.zip"
+    with zipfile.ZipFile(z, "w") as zf:
+        zf.writestr("project.csv", '"id";"acronym";"title";"startDate";"ecMaxContribution";"objective"\n'
+                                   '"1";"A";"Blade inspection";"2022-01-01";"1000";"line one\nline two; with semicolon"\n'
+                                   '"2";"B";"Battery";"2023-01-01";"2000";"cells"\n')
+        zf.writestr("organization.csv", '"projectID";"name";"activityType";"country";"SME"\n'
+                                        '"1";"Synthetic Drones SRL";"PRC";"IT";"true"\n"2";"Uni";"HES";"IT";"false"\n')
+    ps = {p.id: p for p in read_cordis_export(str(z))}
+    assert set(ps) == {"1", "2"} and "line two; with semicolon" in ps["1"].text
+    assert [o["name"] for o in ps["1"].orgs] == ["Synthetic Drones SRL"] and ps["2"].orgs == []
+    out = tmp_path / "c.jsonl.gz"
+    write_corpus(list(ps.values()), str(out))
+    assert out.exists() and not (tmp_path / "c.jsonl.gz.part").exists()

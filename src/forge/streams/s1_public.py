@@ -112,11 +112,26 @@ def _project(row: dict) -> PublicProject | None:
     )
 
 
+def _sniff_delimiter(sample: str) -> str:
+    return ";" if sample.count(";") >= sample.count(",") else ","
+
+
 def _rows_from_csv(raw: bytes) -> Iterable[dict]:
     text = raw.decode("utf-8-sig", errors="replace")
-    delimiter = ";" if text[:2000].count(";") >= text[:2000].count(",") else ","
     csv.field_size_limit(10_000_000)
-    return csv.DictReader(io.StringIO(text), delimiter=delimiter)
+    return csv.DictReader(io.StringIO(text), delimiter=_sniff_delimiter(text[:2000]))
+
+
+def _stream_csv(binary) -> Iterable[dict]:
+    """Rows of a CSV read from a binary stream one at a time (bounded memory: the
+    CORDIS files are ~60 MB each and the web host has 512 MB)."""
+    text = io.TextIOWrapper(binary, encoding="utf-8-sig", errors="replace", newline="")
+    first = text.readline()
+    csv.field_size_limit(10_000_000)
+    reader = csv.reader(text, delimiter=_sniff_delimiter(first))
+    header = next(csv.reader([first], delimiter=_sniff_delimiter(first)), [])
+    for values in reader:
+        yield dict(zip(header, values))
 
 
 def _rows_from_json(raw: bytes) -> Iterable[dict]:
@@ -126,34 +141,43 @@ def _rows_from_json(raw: bytes) -> Iterable[dict]:
     return [d for d in data if isinstance(d, dict)]
 
 
+def _zip_rows(zf: zipfile.ZipFile, name: str) -> Iterable[dict]:
+    if name.lower().endswith(".json"):
+        return _rows_from_json(zf.read(name))
+    return _stream_csv(zf.open(name))
+
+
 def read_cordis_export(path: str) -> list[PublicProject]:
-    """Projects from a CORDIS export: the official zip, its project.csv / .json."""
-    with open(path, "rb") as fh:
-        raw = fh.read()
-    rows: Iterable[dict]
-    org_rows: list[tuple[str, dict]] = []
-    if zipfile.is_zipfile(io.BytesIO(raw)):
-        with zipfile.ZipFile(io.BytesIO(raw)) as zf:
+    """Projects from a CORDIS export: the official zip, its project.csv / .json.
+
+    The zip is read member by member and each CSV row by row, so memory stays well
+    under the web host's limit; only the compact project records are kept."""
+    out: dict[str, PublicProject] = {}
+    if zipfile.is_zipfile(path):
+        with zipfile.ZipFile(path) as zf:
             names = [n for n in zf.namelist() if re.search(r"(^|/)project\.(csv|json)$", n, re.I)]
             if not names:
                 raise ValueError("the zip has no project.csv / project.json (is it a CORDIS projects export?)")
-            inner = zf.read(names[0])
-            rows = _rows_from_json(inner) if names[0].lower().endswith(".json") else _rows_from_csv(inner)
-            org_rows = _org_rows(zf)
-    elif path.lower().endswith(".json"):
-        rows = _rows_from_json(raw)
+            for row in _zip_rows(zf, names[0]):
+                p = _project(row)
+                if p is not None:
+                    out[p.id] = p
+            if out:
+                orgs = [n for n in zf.namelist() if re.search(r"(^|/)organi[sz]ation\.(csv|json)$", n, re.I)]
+                for row in (_zip_rows(zf, orgs[0]) if orgs else []):
+                    o = _org(row)
+                    if o is not None and o[0] in out and o[1] not in out[o[0]].orgs:
+                        out[o[0]].orgs.append(o[1])
     else:
-        rows = _rows_from_csv(raw)
-    out: dict[str, PublicProject] = {}
-    for row in rows:
-        p = _project(row)
-        if p is not None:
-            out[p.id] = p
+        with open(path, "rb") as fh:
+            raw = fh.read()
+        rows = _rows_from_json(raw) if path.lower().endswith(".json") else _rows_from_csv(raw)
+        for row in rows:
+            p = _project(row)
+            if p is not None:
+                out[p.id] = p
     if not out:
         raise ValueError("no projects found (expected columns id, title, startDate, ecMaxContribution, objective)")
-    for pid, org in org_rows:
-        if pid in out and org not in out[pid].orgs:
-            out[pid].orgs.append(org)
     return list(out.values())
 
 
@@ -170,20 +194,13 @@ def _org(row: dict) -> tuple[str, dict] | None:
                  "sme": get("SME", "sme").lower() in ("true", "1", "yes"), "role": get("role").lower() or None}
 
 
-def _org_rows(zf: zipfile.ZipFile) -> list[tuple[str, dict]]:
-    names = [n for n in zf.namelist() if re.search(r"(^|/)organi[sz]ation\.(csv|json)$", n, re.I)]
-    if not names:
-        return []
-    inner = zf.read(names[0])
-    rows = _rows_from_json(inner) if names[0].lower().endswith(".json") else _rows_from_csv(inner)
-    return [o for o in (_org(r) for r in rows) if o is not None]
-
-
 def write_corpus(projects: list[PublicProject], path: str) -> None:
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    with gzip.open(path, "wt", encoding="utf-8") as fh:
+    tmp = f"{path}.part"
+    with gzip.open(tmp, "wt", encoding="utf-8") as fh:
         for p in projects:
             fh.write(json.dumps(asdict(p), ensure_ascii=False) + "\n")
+    os.replace(tmp, path)  # atomic: a reader never sees a half-written corpus
 
 
 def load_corpus(path: str) -> list[PublicProject]:
