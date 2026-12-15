@@ -14,6 +14,9 @@ from forge.db.base import create_db_engine, make_session_factory
 from ._pg import PostgresUnavailable, start_embedded
 
 _TABLES = (
+    "auth_event",
+    "user_session",
+    "user_account",
     "evaluation_run",
     "company_candidate",
     "opportunity",

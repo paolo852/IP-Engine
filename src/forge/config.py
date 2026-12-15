@@ -436,6 +436,13 @@ class GovernanceConfig:
     # Relationship-graph contact policy (personal data — the strictest gate).
     contacts_enabled_in_dev: bool = False
     contacts_require_lawful_basis: bool = True
+    # Web sign-in (T33): 'demo' (no login, env principal) or 'accounts'.
+    auth_mode: str = "demo"
+    session_hours: float = 10.0
+    max_failed_logins: int = 5
+    lockout_minutes: float = 15.0
+    min_password_length: int = 12
+    secure_cookie: bool = False
 
 
 def load_governance_config(path: str | os.PathLike[str]) -> GovernanceConfig:
@@ -458,6 +465,23 @@ def load_governance_config(path: str | os.PathLike[str]) -> GovernanceConfig:
             raise ConfigError(f"role {name!r} permissions must be a list")
         roles[str(name)] = tuple(str(p) for p in perms)
 
+    auth = data.get("auth") or {}
+    auth_mode = str(auth.get("mode", "demo"))
+    if auth_mode not in ("demo", "accounts"):
+        raise ConfigError("governance 'auth.mode' must be 'demo' or 'accounts'")
+    if mode == "production_eu" and auth_mode != "accounts":
+        raise ConfigError("production_eu needs auth.mode 'accounts': no anonymous access to real data")
+    try:
+        session_hours = float(auth.get("session_hours", 10))
+        max_failed = int(auth.get("max_failed_logins", 5))
+        lockout = float(auth.get("lockout_minutes", 15))
+        min_len = int(auth.get("min_password_length", 12))
+    except (TypeError, ValueError) as exc:
+        raise ConfigError(f"governance auth values must be numeric: {exc}") from exc
+    if session_hours <= 0 or max_failed < 1 or lockout < 0 or min_len < 8:
+        raise ConfigError("governance auth: session_hours > 0, max_failed_logins >= 1, "
+                          "lockout_minutes >= 0, min_password_length >= 8")
+
     return GovernanceConfig(
         mode=mode,
         restricted_asset_types=tuple(str(t) for t in dp.get("restricted_asset_types", [])),
@@ -467,6 +491,12 @@ def load_governance_config(path: str | os.PathLike[str]) -> GovernanceConfig:
         roles=roles,
         contacts_enabled_in_dev=bool(contacts.get("enabled_in_dev", False)),
         contacts_require_lawful_basis=bool(contacts.get("require_lawful_basis", True)),
+        auth_mode=auth_mode,
+        session_hours=session_hours,
+        max_failed_logins=max_failed,
+        lockout_minutes=lockout,
+        min_password_length=min_len,
+        secure_cookie=bool(auth.get("secure_cookie", False)) or mode == "production_eu",
     )
 
 

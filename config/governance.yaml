@@ -7,6 +7,19 @@
 # 'production_eu' under GDPR / EU-hosting protocols.
 mode: development
 
+# Who may use the web UI (T33).
+#   demo     — no login: everyone acts as FORGE_USER / FORGE_ROLE (public synthetic demo only).
+#   accounts — personal accounts with passwords; every page needs a signed-in user.
+# production_eu REFUSES to start unless mode is 'accounts' (see `forge production-check`).
+auth:
+  mode: demo
+  session_hours: 10          # a sign-in lasts this long, then the user signs in again
+  max_failed_logins: 5       # consecutive wrong passwords before the account is locked…
+  lockout_minutes: 15        # …for this long
+  min_password_length: 12
+  # Cookies are marked Secure (HTTPS only) in production_eu; set true here to force it elsewhere.
+  secure_cookie: false
+
 data_protection:
   # Asset types that may carry personal/confidential data — blocked in development.
   restricted_asset_types: [disclosure]

@@ -2,8 +2,9 @@
 
 Reads from the FORGE store via the existing repository/read-model functions and
 writes only committee decisions/outcomes (humans decide). RBAC is enforced with
-the same governance policy as the CLI: the acting principal comes from
-FORGE_USER/FORGE_ROLE, and write routes require the matching permission.
+the same governance policy as the CLI. The acting principal is the signed-in
+account (auth.mode: accounts, T33) or, in the public demo (auth.mode: demo),
+FORGE_USER/FORGE_ROLE; write routes require the matching permission.
 """
 
 from __future__ import annotations
@@ -54,8 +55,8 @@ from ..repository import (
 _TEMPLATES = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 
 
-def _principal() -> Principal:
-    """The acting user, read per-request so the role can change between calls."""
+def _env_principal() -> Principal:
+    """Demo mode only: the acting user from FORGE_USER/FORGE_ROLE, read per request."""
     return Principal(
         name=os.environ.get("FORGE_USER", "demo"),
         role=os.environ.get("FORGE_ROLE", "admin"),
@@ -93,6 +94,25 @@ def create_app(
 
     app.state.session_factory = session_factory
     app.state.governance = gov
+
+    # T33: production_eu refuses to start while a code-checkable requirement is unmet.
+    from ..config import load_llm_config
+    from ..production import assert_can_start
+
+    llm_path = f"{config_dir}/llm.yaml"
+    assert_can_start(gov, load_llm_config(llm_path) if os.path.exists(llm_path) else None)
+
+    from .auth_routes import SIGNED_IN, register_auth
+
+    def _principal() -> Principal:  # noqa: F811 — the app's own: accounts mode never falls back
+        if gov.auth_mode == "accounts":
+            who = SIGNED_IN.get()
+            if who is None:
+                raise HTTPException(status_code=401, detail="sign in first")
+            return who.principal
+        return _env_principal()
+
+    register_auth(app, session_factory=session_factory, gov=gov, templates=_TEMPLATES)
 
     def _can(principal: Principal, permission: str) -> bool:
         try:

@@ -331,6 +331,17 @@ Reliability plan (docs/reliability-plan.md) — make each capability checkable a
   Park-Release precision, Engine–committee agreement) using only snapshots/decisions dated before the outcome;
   days intake → first confirmed need (waiting assets counted apart). Every rate with Wilson interval + n, "too few
   to judge" below min_sample; each recalibration run stores the numbers (recalibration_log.usefulness, 0027).
+Production track (reliability plan, "before any real data"):
+- **T33** Sign-in and the production guard. Done: governance.yaml `auth` (demo = public synthetic demo, no login;
+  accounts = personal accounts); src/forge/auth.py (scrypt hashes, random session token stored only as SHA-256,
+  lockout after N failures, forced own password at first sign-in, role change / disable / reset sign out, last admin
+  kept, access log auth_event — no e-mail, no IP, no password); web middleware (every page signed in, role from the
+  account never from FORGE_ROLE, cross-site POST refused, same-site redirects only), /login, /account/password,
+  /admin/users; `forge user …` (password from env or prompt, never argv) + `forge user bootstrap` (entrypoint);
+  src/forge/production.py: production_eu refuses 'demo' auth at config load and the web app refuses to start
+  unless EU hosting is enforced with an EU LLM endpoint, Secure cookies, lawful basis for contacts, a database;
+  `forge production-check` adds the admin count and the items only people confirm (DPAs, DPIA, confidentiality,
+  HTTPS). docs/production.md. Tables 0028. Not yet: SSO (SAML/OIDC), two-factor.
 ---
 ## 9. Test fixtures
 Public patent **US10041971B2** (diamond NV-centre scanning sensor) is the standard

@@ -266,7 +266,12 @@
     <div class="grp">Add</div>
     <a class="item {{ 'on' if nav == 'new' else '' }}" href="/new">+ Add asset</a>
     <div class="grow"></div>
-    <div class="who">{{ principal.name }}<span>{{ role_label(principal.role) if role_label is defined else principal.role }}</span></div>
+    {% set me = signed_in() if signed_in is defined else none %}
+    {% if me and me.is_admin %}<a class="item {{ 'on' if nav == 'users' else '' }}" href="/admin/users">Users</a>{% endif %}
+    <div class="who">{{ (me.display_name or principal.name) if me else principal.name }}<span>{{ role_label(principal.role) if role_label is defined else principal.role }}</span>
+      {% if me %}<a href="/account/password" style="font-size:12px">Password</a>
+      <form method="post" action="/logout" style="display:inline"><button type="submit" class="linkish" style="background:none;border:0;padding:0 0 0 8px;color:var(--accent);cursor:pointer;font-size:12px">Sign out</button></form>{% endif %}
+    </div>
   </nav>
   <main>{% block content %}{% endblock %}</main>
   </div>

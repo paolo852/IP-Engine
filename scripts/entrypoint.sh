@@ -35,5 +35,12 @@ if [ "${FORGE_AUTO_SEED}" = "1" ]; then
   forge seed || echo "[entrypoint] seed skipped/failed (continuing)"
 fi
 
+# T33: the first administrator, only when no account exists yet (accounts mode).
+#   FORGE_ADMIN_USER + FORGE_ADMIN_PASSWORD -> created once; they must pick a new password at sign-in.
+if [ -n "${FORGE_ADMIN_USER}" ] && [ -n "${FORGE_ADMIN_PASSWORD}" ]; then
+  echo "[entrypoint] ensuring a first administrator exists..."
+  FORGE_ROLE=admin forge user bootstrap || echo "[entrypoint] admin bootstrap failed (continuing)"
+fi
+
 echo "[entrypoint] starting FORGE demo UI on ${FORGE_HOST:-0.0.0.0}:${PORT:-8000}"
 exec forge serve --host "${FORGE_HOST:-0.0.0.0}" --port "${PORT:-8000}"

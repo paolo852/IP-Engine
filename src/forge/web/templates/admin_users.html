@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Users — FORGE{% endblock %}
+{% block content %}
+<h2 style="font-size:19px;margin:0 0 2px">Users</h2>
+<p class="muted" style="margin:0 0 14px">Personal accounts. A role is a set of permissions in config/governance.yaml.
+  Only a username, an optional display name and a password hash are kept — no e-mail address. A new or reset
+  account chooses its own password at first sign-in; changing a role or disabling an account signs it out.</p>
+{% if error %}<p class="card" style="background:var(--danger-bg);color:var(--danger)" role="alert">{{ error }}</p>{% endif %}
+{% if note %}<p class="card" style="background:var(--ok-bg);color:var(--ok)">{{ note }}</p>{% endif %}
+<div class="card" id="users">
+  <table>
+    <thead><tr><th>User</th><th>Role</th><th>Status</th><th>Last sign-in</th><th>Temporary password</th></tr></thead>
+    <tbody>
+    {% for u in users %}
+      <tr>
+        <td><b>{{ u.username }}</b>{% if u.display_name %}<div class="src">{{ u.display_name }}</div>{% endif %}</td>
+        <td><form method="post" action="/admin/users/{{ u.username }}/role" style="display:flex;gap:6px">
+          <select name="role">{% for r in roles %}<option value="{{ r }}" {{ 'selected' if r == u.role }}>{{ r }}</option>{% endfor %}</select>
+          <button type="submit" class="btn-sm">Set</button></form></td>
+        <td>{% if u.active %}active{% else %}<span class="muted">disabled</span>{% endif %}
+          {% if u.must_change_password %}<div class="src">must choose a password</div>{% endif %}
+          {% if u.locked_until %}<div class="src">locked until {{ u.locked_until.strftime('%Y-%m-%d %H:%M') }}</div>{% endif %}
+          <form method="post" action="/admin/users/{{ u.username }}/active"><input type="hidden" name="active" value="{{ '0' if u.active else '1' }}">
+          <button type="submit" class="btn-sm">{{ 'Disable' if u.active else 'Enable' }}</button></form></td>
+        <td class="src">{{ u.last_login_at.strftime('%Y-%m-%d %H:%M') if u.last_login_at else 'never' }}</td>
+        <td><form method="post" action="/admin/users/{{ u.username }}/reset" style="display:flex;gap:6px">
+          <input type="password" name="password" placeholder="temporary" minlength="{{ min_len }}" autocomplete="new-password" required style="width:130px">
+          <button type="submit" class="btn-sm">Reset</button></form></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+<form method="post" action="/admin/users" class="card" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+  <div><label for="nu">Username</label><input id="nu" name="username" required pattern="[a-z0-9][a-z0-9._\-]{1,63}"></div>
+  <div><label for="nd">Display name <span class="src">optional</span></label><input id="nd" name="display_name"></div>
+  <div><label for="nr">Role</label><select id="nr" name="role">{% for r in roles %}<option value="{{ r }}">{{ r }}</option>{% endfor %}</select></div>
+  <div><label for="np">Temporary password</label><input id="np" type="password" name="password" minlength="{{ min_len }}" autocomplete="new-password" required></div>
+  <button type="submit">Add user</button>
+</form>
+<details class="card"><summary>Access log (latest {{ events | length }})</summary>
+  <table><tbody>{% for e in events %}<tr><td class="src">{{ e.at.strftime('%Y-%m-%d %H:%M') }}</td><td>{{ e.username }}</td><td>{{ e.event.replace('_', ' ') }}</td><td class="src">{{ e.detail or '' }}</td><td class="src">by {{ e.actor }}</td></tr>{% endfor %}</tbody></table>
+</details>
+{% endblock %}

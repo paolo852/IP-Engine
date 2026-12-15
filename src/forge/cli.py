@@ -59,6 +59,8 @@ COMMAND_PERMISSIONS = {
     "outcome": "record_outcome",
     "recalibrate": "recalibrate",
     "usefulness": "view",
+    "user": "admin",
+    "production-check": "view",
     "delete": "delete_asset",
     "seed": "ingest",
     "serve": "view",
@@ -713,6 +715,104 @@ def cmd_recalibrate(args, session: Session) -> int:
     return 0
 
 
+def _password_from(args, prompt: str) -> str:
+    """Passwords never travel on the command line: an environment variable, else a prompt."""
+    value = os.environ.get(args.password_env or "", "")
+    if value:
+        return value
+    import getpass
+
+    first = getpass.getpass(prompt)
+    if getpass.getpass("again: ") != first:
+        raise ValueError("the two passwords differ")
+    return first
+
+
+def cmd_user(args, session: Session) -> int:
+    """T33: personal accounts for the web UI."""
+    from .auth import (AuthError, bootstrap_admin, create_user, get_user, reset_password, set_active,
+                       set_role)
+    from .db.models import UserAccount
+
+    actor = os.environ.get("FORGE_USER", "cli")
+    gov = args.gov
+    try:
+        if args.action == "list":
+            for u in session.execute(select(UserAccount).order_by(UserAccount.username)).scalars():
+                state = "active" if u.active else "disabled"
+                last = u.last_login_at.strftime("%Y-%m-%d %H:%M") if u.last_login_at else "never"
+                print(f"{u.username:<24} {u.role:<12} {state:<9} last sign-in {last}")
+            return 0
+        if args.action == "bootstrap":
+            name = os.environ.get("FORGE_ADMIN_USER", "")
+            pw = os.environ.get("FORGE_ADMIN_PASSWORD", "")
+            if not name or not pw:
+                print("error: set FORGE_ADMIN_USER and FORGE_ADMIN_PASSWORD", file=sys.stderr)
+                return 1
+            u = bootstrap_admin(session, gov, name, pw)
+            print(f"administrator {u.username} created (must choose a new password at first sign-in)"
+                  if u else "accounts already exist: nothing to do")
+            return 0
+        if not args.username:
+            print("error: give a username", file=sys.stderr)
+            return 2
+        if args.action == "add":
+            if not args.role:
+                print("error: --role is required", file=sys.stderr)
+                return 2
+            u = create_user(session, gov, username=args.username, role=args.role, actor=actor,
+                            display_name=args.display_name,
+                            password=_password_from(args, "temporary password: "))
+            print(f"user {u.username} created as {u.role}; they choose their own password at first sign-in")
+            return 0
+        u = get_user(session, args.username)
+        if u is None:
+            print(f"error: no user {args.username!r}", file=sys.stderr)
+            return 1
+        if args.action == "role":
+            set_role(session, gov, u, args.role or "", actor=actor)
+            print(f"{u.username} is now {u.role}")
+        elif args.action in ("disable", "enable"):
+            set_active(session, gov, u, args.action == "enable", actor=actor)
+            print(f"{u.username} {args.action}d")
+        elif args.action == "reset":
+            reset_password(session, gov, u, _password_from(args, "temporary password: "), actor=actor)
+            print(f"temporary password set for {u.username}; signed out everywhere")
+        return 0
+    except AuthError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+
+def cmd_production_check(args, session) -> int:
+    """T33: what production_eu needs — code checks, then what people must confirm."""
+    from .config import load_llm_config
+    from .production import production_checks
+
+    admins = None
+    if os.environ.get("FORGE_DATABASE_URL"):
+        try:
+            from .auth import _active_admins
+
+            s = make_session_factory(create_db_engine(get_database_url()))()
+            try:
+                admins = _active_admins(s, args.gov)
+            finally:
+                s.close()
+        except Exception as exc:  # database unreachable: say so, keep the other checks
+            print(f"(could not count administrators: {exc})")
+    path = "config/llm.yaml"
+    checks = production_checks(args.gov, load_llm_config(path) if os.path.exists(path) else None,
+                               admins=admins)
+    failed = 0
+    for c in checks:
+        mark = "OK  " if c.ok else ("TODO" if c.ok is None else "FAIL")
+        failed += c.ok is False
+        print(f"[{mark}] {c.name}: {c.detail}")
+    print(f"{failed} blocking problem(s); items marked TODO are confirmed by people, not code.")
+    return 1 if failed else 0
+
+
 def cmd_usefulness(args, session: Session) -> int:
     """T32: usefulness measured from the records already kept (report only)."""
     from .usefulness import usefulness_from_dir
@@ -881,6 +981,18 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("recalibrate", help="run the recalibration loop")
     p.add_argument("--since-days", type=int, default=None)
     p.set_defaults(func=cmd_recalibrate)
+
+    p = sub.add_parser("user", help="web accounts (T33): list, add, role, disable, enable, reset, bootstrap")
+    p.add_argument("action", choices=["list", "add", "role", "disable", "enable", "reset", "bootstrap"])
+    p.add_argument("username", nargs="?")
+    p.add_argument("--role")
+    p.add_argument("--display-name", dest="display_name")
+    p.add_argument("--password-env", dest="password_env", default="FORGE_NEW_PASSWORD",
+                   help="read the password from this environment variable (else prompt)")
+    p.set_defaults(func=cmd_user)
+
+    p = sub.add_parser("production-check", help="what production_eu needs (T33)")
+    p.set_defaults(func=cmd_production_check, needs_db=False)
 
     p = sub.add_parser("usefulness", help="usefulness measured in ordinary use (T32)")
     p.add_argument("--json", action="store_true")

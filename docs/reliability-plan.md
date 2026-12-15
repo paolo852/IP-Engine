@@ -108,7 +108,7 @@ One "Usefulness" page; numbers feed the quarterly recalibration already in place
 
 ## Separate track — before any real data
 
-Production instance (not the public demo): EU hosting, login and roles, an LLM endpoint
+Production instance (not the public demo) — **login, roles and the start-up guard done (T33, docs/production.md)**: EU hosting, login and roles, an LLM endpoint
 that meets the EU-hosting policy with no data retention, DPA and confidentiality
 agreements, `governance.yaml` in production mode. Rule 6 forbids real portfolios in the
 development/demo instance.
