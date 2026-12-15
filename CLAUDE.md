@@ -351,6 +351,16 @@ Production track (reliability plan, "before any real data"):
   not overwritable, non-blind or post-reveal calls excluded); report per group: AUC with bootstrap interval, AUC
   without probe-contaminated cases, Advance / Park-Release precision (Wilson), expert precision + agreement; /pilots,
   /pilot/{id} (+ report.md), /pilot/{id}/expert; `forge pilot list|import|freeze|run|expert|report`. Tables 0029.
+- **T35** Free market signals beyond Dealroom: (a) S5 public procurement from TED. Done: src/forge/streams/s5_procurement.py +
+  config/streams.yaml `s5_procurement` (TED Search API v3, anonymous, reuse under Decision 2011/833/EU; FORGE_TED=0 or
+  enabled: false switches it off); query = each industry term in the procedure title + description (not full text:
+  ~4x noise) + publication-date window ending at as-of, read in pages of 250; universities/research bodies as buyers
+  counted apart (any language/script; hospitals stay buyers); corrigenda left out; window re-checked locally; one linked
+  evidence per notice (tender / award / planned purchase), derived counts only; API covers notices from Dec 2016 → earlier window
+  shortened, a window ending earlier "not measurable" (never zero); POSITIVE-ONLY: zero tenders adds nothing to
+  market_pull, never lowers stream coverage, indicator public_demand "none — not evidence against"; own weight in
+  market_pull (procurement_weight / procurement_reference); replayed as of the cut-off with each notice in the ledger.
+  (b) EEN technology requests: no public API or reuse terms → no connector; the TTO enters relevant requests as Needs.
 ---
 ## 9. Test fixtures
 Public patent **US10041971B2** (diamond NV-centre scanning sensor) is the standard

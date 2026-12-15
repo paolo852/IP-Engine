@@ -51,3 +51,38 @@ s1_funding:
     export_url: "https://cordis.europa.eu/data/cordis-HORIZONprojects-csv.zip"
     top_k: 20          # matching projects summed at most
     min_score: 0.12    # TF-IDF cosine needed to count a project as "on this problem"
+
+s5_procurement:
+  # EU public procurement from TED (Tenders Electronic Daily) — FREE, no key.
+  # Search API v3, anonymous; reuse under the Commission's reuse policy
+  # (Decision 2011/833/EU). Only derived counts + a short linked snippet per
+  # notice are stored. Paid PUBLIC demand only: an empty result never counts
+  # against the asset (positive-only stream). Set enabled: false to switch off,
+  # or FORGE_TED=0 in the environment.
+  enabled: true
+  base_url: "https://api.ted.europa.eu/v3/notices/search"
+  timeout_seconds: 30
+  window_years: 3
+  # The Search API returns nothing published before this date (bulk XML only):
+  # an earlier window is shortened, a window ending earlier is "not measurable".
+  api_coverage_from: "2016-12-01"
+  max_terms: 6        # industry terms OR-ed in one query
+  # Fields searched per term: the procedure's title and description. (FT = full
+  # text also matches incidental mentions: ~4x more notices, mostly noise.)
+  search_fields: [title-proc, description-proc]
+  fetch_limit: 1000   # notices read per query, in pages of 250 (the total count is reported too)
+  max_evidence: 10    # linked notices kept as evidence
+  # Universities / research bodies buying instruments are the asset's own lineage,
+  # not a market: their notices are counted apart. All EU languages and scripts.
+  # Word-start prefixes (6+ letters, any script) or whole words (shorter).
+  research_buyer_markers:
+    [universit, uniwersyte, univerz, université, universidad, egyetem, yliopisto, sveučilišt,
+     πανεπιστ, πολυτεχν, högskola, hogskola, hochschule, politecnic, politechnik, polytechn,
+     "vysoké učení", "vysoká škola", college, école, ecole, akadem, academy, institut,
+     istituto, instytut, laborator, labs, fraunhofer, "max planck", helmholtz, cnrs, csic,
+     cnr, inria, cea, tno, vtt, research, forschung, ricerca, recherche, investigación,
+     onderzoek]
+  # ...except hospitals: a university hospital buys to treat patients (a market).
+  market_buyer_overrides:
+    [hospital, ospedal, hôpital, hopital, krankenhaus, klinikum, szpital, nemocnic, νοσοκομ,
+     ziekenhuis, sairaala, sjukhus, hospitalar, kórház, bolnic, ospitali]

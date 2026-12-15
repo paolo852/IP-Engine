@@ -522,6 +522,24 @@ def build_stream_clients(config_dir: str = "config"):
     return s2_client, s1_client
 
 
+def build_ted_client(config_dir: str = "config"):
+    """S5 TED client (free, no key) unless switched off by config or FORGE_TED=0."""
+    if os.environ.get("FORGE_TED", "1").strip().lower() in ("0", "false", "no", "off"):
+        return None
+    try:
+        from .config import load_streams_config
+        from .connectors.http import UrllibTransport
+        from .streams.s5_procurement import DEFAULT_BASE_URL, LiveTedClient
+
+        section = load_streams_config(f"{config_dir}/streams.yaml").sections.get("s5_procurement") or {}
+        if not section.get("enabled", False):
+            return None
+        return LiveTedClient(UrllibTransport(), base_url=section.get("base_url") or DEFAULT_BASE_URL,
+                             timeout=float(section.get("timeout_seconds", 30)))
+    except Exception:  # noqa: BLE001 - S5 is optional; never block scoring
+        return None
+
+
 @dataclass
 class SeedReport:
     created: int

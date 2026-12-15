@@ -29,3 +29,9 @@ indicators:
     # pay: it counts as an agreeing stream only at "strong".
     weak_min: 3000000
     strong_min: 20000000
+
+  public_demand:         # from S5 public_procurement_notices (TED, non-research buyers)
+    # Paid public demand on the problem. Positive-only: no notice is "none", not a
+    # negative — public tenders cover only part of any market.
+    weak_min: 3
+    strong_min: 15

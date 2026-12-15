@@ -860,7 +860,7 @@ def _score_asset(session, asset_ids, config_dir: str) -> None:
     funding signals.
     """
     from ..pipeline import Pipeline, PipelineConfig
-    from ..seed import build_stream_clients
+    from ..seed import build_stream_clients, build_ted_client
 
     config = PipelineConfig.from_files(config_dir=config_dir)
     s2_client, s1_client = build_stream_clients(config_dir)
@@ -869,4 +869,5 @@ def _score_asset(session, asset_ids, config_dir: str) -> None:
         _profiling_provider(config_dir),
         s2_client=s2_client,
         s1_client=s1_client,
+        ted_client=build_ted_client(config_dir),
     ).run(session, asset_ids)

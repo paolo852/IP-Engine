@@ -500,7 +500,10 @@ def cmd_pipeline(args, session: Session) -> int:
             UrllibTransport(), base_url=config.streams.section("s1_funding")["base_url"]
         )
 
-    pipe = Pipeline(config, provider, s2_client=s2_client, s1_client=s1_client)
+    from .seed import build_ted_client
+
+    pipe = Pipeline(config, provider, s2_client=s2_client, s1_client=s1_client,
+                    ted_client=build_ted_client())
     report = pipe.run(session, _asset_ids(session, args))
     print(f"pipeline: {report.summary()}")
     for r in report.results:

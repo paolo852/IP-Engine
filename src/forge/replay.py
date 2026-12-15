@@ -87,8 +87,9 @@ class DatedS2Client:
         return kept
 
 
-def replay_streams(asset, profile_row, *, as_of: date, cut, pipeline_cfg, public_index=None, s2_client=None):
-    """Run S1 public / S2 / S3 / S4 as of ``as_of``. Returns (stream results, models used)."""
+def replay_streams(asset, profile_row, *, as_of: date, cut, pipeline_cfg, public_index=None, s2_client=None,
+                   ted_client=None):
+    """Run S1 public / S2 / S3 / S4 / S5 as of ``as_of``. Returns the stream results."""
     from .streams.retrieval import LexicalRetriever
     from .streams.s1_funding import S1FundingStream
     from .streams.s2_patents import S2PatentsStream
@@ -158,6 +159,23 @@ def replay_streams(asset, profile_row, *, as_of: date, cut, pipeline_cfg, public
         results.append(res)
     else:
         cut.exclude("patents", "epo_ops", "patents and citations (EPO OPS)", "no EPO OPS key — not replayed")
+
+    # S5 — TED public tenders, window ending at the cut-off, each notice by publication date
+    if ted_client is not None:
+        from .streams.s5_procurement import S5ProcurementStream
+
+        s5 = S5ProcurementStream(ted_client, config=streams.sections.get("s5_procurement") or {})
+        res = s5.run(profile, as_of=as_of)
+        if res is None:
+            cut.exclude("public_tender", "ted", "public procurement notices (TED)",
+                        f"not measurable — {s5.last_note}")
+        else:
+            for e in res.signal("public_procurement_notices").evidence:
+                cut.admit("public_tender", e.source.locator, e.snippet[:90], e.observed_at,
+                          reason_ok="published on TED on or before the cut-off")
+            results.append(res)
+    else:
+        cut.exclude("public_tender", "ted", "public procurement notices (TED)", "TED switched off — not replayed")
     return results
 
 
@@ -186,7 +204,8 @@ def replay_score(asset_view, results, scoring_cfg) -> tuple[list[dict], list]:
 
 
 def replay_sources(config_dir: str = "config") -> dict:
-    """What the date-filtered re-query can use here: configs, the CORDIS index if loaded, EPO OPS if keyed."""
+    """What the date-filtered re-query can use here: configs, the CORDIS index if loaded, EPO OPS if keyed,
+    TED unless switched off."""
     import os
 
     from .pipeline import PipelineConfig
@@ -205,4 +224,7 @@ def replay_sources(config_dir: str = "config") -> dict:
                 load_connectors_config(f"{config_dir}/connectors.yaml"))))
         except Exception:  # noqa: BLE001 - EPO is optional
             client = None
-    return {"pipeline_cfg": cfg, "public_index": load_index(public.get("corpus_path")), "s2_client": client}
+    from .seed import build_ted_client
+
+    return {"pipeline_cfg": cfg, "public_index": load_index(public.get("corpus_path")), "s2_client": client,
+            "ted_client": build_ted_client(config_dir)}

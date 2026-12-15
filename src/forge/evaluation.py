@@ -167,7 +167,8 @@ def gather_as_of(session: Session, asset, cut: Cutoff, *, replay: dict | None = 
         from .replay import replay_score, replay_streams
 
         results = replay_streams(a, profile_row, as_of=cut.as_of, cut=cut, pipeline_cfg=replay["pipeline_cfg"],
-                                 public_index=replay.get("public_index"), s2_client=replay.get("s2_client"))
+                                 public_index=replay.get("public_index"), s2_client=replay.get("s2_client"),
+                                 ted_client=replay.get("ted_client"))
         dims, evidence = replay_score(a, results, replay["pipeline_cfg"].scoring)
         models.setdefault("query terms", set()).add(profile_row.model)
         replayed = True

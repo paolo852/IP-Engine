@@ -342,3 +342,37 @@ def test_report_from_a_run_uses_only_what_the_run_admitted(session, case):
     blank = blank_template()
     assert all(f"## {x}." in blank for x in "ABCDE") and "assumed — to verify" in blank
     assert "_Source:_" in blank
+
+
+class FakeTedForReplay:
+    """Returns a notice before and one after the cut-off, whatever the query says."""
+
+    def __init__(self):
+        self.queries = []
+
+    def search(self, query, *, limit):
+        from forge.streams.s5_procurement import parse_search
+
+        self.queries.append(query)
+        raw = [{"publication-number": n, "notice-type": "cn-standard", "publication-date": d,
+                "buyer-name": {"ENG": ["Invented Grid Operator SpA"]}, "buyer-country": ["ITA"],
+                "notice-title": {"ENG": "Hydrogen leak detection sensors"}}
+               for n, d in (("11-2023", "2023-06-01+01:00"), ("22-2025", "2025-02-01+01:00"))]
+        return parse_search(json.dumps({"notices": raw, "totalNoticeCount": 2}))
+
+
+def test_ted_is_replayed_up_to_the_cut_off_and_later_notices_never_enter(session, case):
+    asset, *_ = case
+    _profiled(session, asset)
+    ted = FakeTedForReplay()
+    run = _run(session, asset, replay={**_replay(), "ted_client": ted})
+    assert all("publication-date<=20240101" in q for q in ted.queries)
+    tenders = [i for i in run.ledger if i["kind"] == "public_tender"]
+    assert [i["date"] for i in tenders if i["included"]] == ["2023-06-01"]
+    assert not any("22-2025" in i["ref"] for i in tenders)  # filtered locally too, not only by the query
+    assert run.leak_check == "passed"
+    old = _run(session, asset, as_of=date(2015, 1, 1), replay={**_replay(), "ted_client": ted})
+    t = next(i for i in old.ledger if i["kind"] == "public_tender")
+    assert not t["included"] and "not measurable" in t["reason"]
+    off = _run(session, asset, replay=_replay())
+    assert any(i["kind"] == "public_tender" and "switched off" in i["reason"] for i in off.ledger)

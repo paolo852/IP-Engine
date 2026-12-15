@@ -34,6 +34,8 @@ _DEFAULT_SCALING = {
     "funding_reference_eur": 10_000_000,
     "public_funding_reference_eur": 30_000_000,
     "public_funding_weight": 0.2,
+    "procurement_reference": 15,
+    "procurement_weight": 0.3,
 }
 
 
@@ -138,6 +140,11 @@ def _market_pull(inp: ScoringInputs, sc: dict) -> DimensionScore:
     if public is not None:
         components.append((float(sc["public_funding_weight"]),
                            clamp_unit(public / sc["public_funding_reference_eur"])))
+    # S5 public procurement (TED): positive-only — no public tender is not "no market".
+    procurement = _signal(r, "public_procurement_notices")
+    if procurement:
+        components.append((float(sc["procurement_weight"]),
+                           clamp_unit(procurement / float(sc["procurement_reference"]))))
     if slope is not None:
         components.append((0.3, clamp_unit(max(slope, 0.0) / sc["filing_slope_reference"])))
     if aligned:
@@ -145,7 +152,7 @@ def _market_pull(inp: ScoringInputs, sc: dict) -> DimensionScore:
 
     if not components:
         return DimensionScore("market_pull", None, "no S1/S2/S3/S4 pull signals", [])
-    evidence = _evidence(r, {"S1_funding", "S3_roadmaps", "S4_taxonomy"}) + _evidence(
+    evidence = _evidence(r, {"S1_funding", "S3_roadmaps", "S4_taxonomy", "S5_procurement"}) + _evidence(
         r, {"S2_patents"}, lambda e: e.snippet.startswith("Filings")
     )
     return DimensionScore(
@@ -155,6 +162,7 @@ def _market_pull(inp: ScoringInputs, sc: dict) -> DimensionScore:
         f"funding={f'€{funding/1e6:.1f}M' if funding is not None else 'n/a'}"
         f"{' (synthetic)' if _synthetic(r, 'funding_momentum') else ''}, "
         f"eu_public={f'€{public/1e6:.1f}M' if public is not None else 'n/a'}, "
+        f"public_tenders={int(procurement) if procurement is not None else 'n/a'}, "
         f"slope={slope if slope is not None else 'n/a'}, eu_aligned={aligned}",
         evidence,
     )

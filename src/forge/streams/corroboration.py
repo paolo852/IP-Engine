@@ -145,6 +145,19 @@ def _public_capital(results, cfg: dict) -> Indicator:
     return Indicator("public_capital", "none", f"€{money_m:.1f}M EU R&I funding (little)")
 
 
+def _public_demand(results, cfg: dict) -> Indicator:
+    n = _signal_value(results, "public_procurement_notices")
+    if n is None:
+        return Indicator("public_demand", "unknown", "no public-procurement data")
+    n = int(n)
+    if n >= cfg["strong_min"]:
+        return Indicator("public_demand", "strong", f"{n} public-buyer notices (TED)", True)
+    if n >= cfg["weak_min"]:
+        return Indicator("public_demand", "weak", f"{n} public-buyer notices (TED)", True)
+    # Positive-only: few or no tenders is not evidence against a market.
+    return Indicator("public_demand", "none", f"{n} public-buyer notices (TED) — not evidence against")
+
+
 def _eu_alignment(results) -> Indicator:
     aligned = _has_signal_prefix(results, "eu_taxonomy:")
     if aligned:
@@ -167,6 +180,9 @@ def corroborate(
         "capital_flow": _capital_flow(results, config.indicator("capital_flow")),
         "public_capital": _public_capital(
             results, config.indicators.get("public_capital", {"weak_min": 3e6, "strong_min": 2e7})
+        ),
+        "public_demand": _public_demand(
+            results, config.indicators.get("public_demand", {"weak_min": 3, "strong_min": 15})
         ),
         "eu_alignment": _eu_alignment(results),
     }
@@ -191,6 +207,7 @@ def _detect_conflicts(ind: dict[str, Indicator]) -> list[str]:
     pull_present = (
         ind["market_pull"].level in ("weak", "strong")
         or ind["capital_flow"].level in ("weak", "strong")
+        or ind["public_demand"].level in ("weak", "strong")
     )
     if (
         pull_present

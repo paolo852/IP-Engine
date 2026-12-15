@@ -125,6 +125,7 @@ class Pipeline:
         *,
         s2_client: S2Client | None = None,
         s1_client: S1Client | None = None,
+        ted_client=None,
     ) -> None:
         self.cfg = config
         self.provider = provider
@@ -144,6 +145,14 @@ class Pipeline:
         self.s1_stream = (
             S1FundingStream(s1_client, config=s1_cfg, public_index=public_index)
             if s1_client is not None or public_index is not None
+            else None
+        )
+        # S5 public procurement (TED, free): runs when a client is injected.
+        from .streams.s5_procurement import S5ProcurementStream
+
+        self.s5_stream = (
+            S5ProcurementStream(ted_client, config=config.streams.sections.get("s5_procurement") or {})
+            if ted_client is not None
             else None
         )
 
@@ -270,6 +279,15 @@ class Pipeline:
                 results.append(self.s1_stream.run(profile, as_of_year=year))
             except Exception as exc:  # noqa: BLE001
                 errors.append(f"S1: {exc}")
+        if self.s5_stream is not None:
+            try:
+                s5 = self.s5_stream.run(profile, as_of=self.cfg.as_of or date.today())
+                if s5 is not None:
+                    results.append(s5)
+                elif self.s5_stream.last_note:
+                    errors.append(f"S5: not measurable — {self.s5_stream.last_note}")
+            except Exception as exc:  # noqa: BLE001
+                errors.append(f"S5: {exc}")
         return results
 
     def _requery_if_thin(
@@ -293,7 +311,7 @@ class Pipeline:
         min_cov = float(self.cfg.streams.sections.get("min_stream_coverage", 0.5))
         cov = _stream_coverage(results)
         # Nothing to re-query against if neither live stream is wired in.
-        if self.s1_stream is None and self.s2_stream is None:
+        if self.s1_stream is None and self.s2_stream is None and self.s5_stream is None:
             return [f"stream coverage {cov:.0%}; no live stream to re-query"]
         if cov >= min_cov:
             return [f"stream coverage {cov:.0%} (>= {min_cov:.0%} floor; no re-query)"]
@@ -364,6 +382,11 @@ def _stream_coverage(results: list[StreamResult]) -> float:
     that ran but found nothing counts against coverage, which is the honest signal
     that the market queries matched little (E2) — not a fabricated half-score.
     """
+    from .streams.s5_procurement import POSITIVE_ONLY
+
+    # A positive-only stream (S5 public tenders) that found nothing is left out:
+    # no public tender is not evidence of no market, so it must not lower coverage.
+    results = [r for r in results if r.evidence() or r.stream not in POSITIVE_ONLY]
     if not results:
         return 0.0
     useful = sum(1 for r in results if r.evidence())

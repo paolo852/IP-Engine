@@ -121,3 +121,6 @@ development/demo instance.
   check on another).
 - Free company sources cover EU-project participants and patent applicants well, small
   firms with no projects or patents poorly.
+- Free market-demand signals: TED public tenders (S5, T35) show paid PUBLIC demand only, from
+  December 2016; absence of tenders is not evidence against a market (positive-only). EEN
+  technology requests have no public API or reuse terms: entered by the TTO as Workspace Needs.

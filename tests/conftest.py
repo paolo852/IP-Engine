@@ -13,6 +13,9 @@ from forge.db.base import create_db_engine, make_session_factory
 
 from ._pg import PostgresUnavailable, start_embedded
 
+# The suite never calls TED live (S5); tests inject a fake client.
+os.environ["FORGE_TED"] = "0"
+
 _TABLES = (
     "pilot_case",
     "pilot",
