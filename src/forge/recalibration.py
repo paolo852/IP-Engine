@@ -37,6 +37,7 @@ class RecalibrationResult:
     notes: str
     weights_snapshot: dict
     id: object | None = None
+    usefulness: dict | None = None  # T32 numbers in force at this run (report only)
 
     def summary(self) -> str:
         return (
@@ -59,6 +60,7 @@ def run_recalibration(
     config: RecalibrationConfig,
     since: datetime | None = None,
     persist: bool = True,
+    usefulness: dict | None = None,
 ) -> RecalibrationResult:
     """Assess Engine-score calibration against realised outcomes; log the run."""
     from .db.models import AssetOutcome  # local import keeps module import light
@@ -123,6 +125,7 @@ def run_recalibration(
         verdict=verdict,
         notes=notes,
         weights_snapshot=dict(scoring_config.weights),
+        usefulness=usefulness,
     )
 
     if persist:
@@ -139,6 +142,7 @@ def run_recalibration(
             verdict=verdict,
             notes=notes,
             weights_snapshot=result.weights_snapshot,
+            usefulness=usefulness,
         )
         session.add(row)
         session.commit()

@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}Usefulness — FORGE{% endblock %}
+{% block content %}
+<h2 style="font-size:19px;margin:0 0 2px">Usefulness</h2>
+<p class="muted" style="margin:0 0 14px">
+  Is the Engine useful in ordinary use? Every number comes from records already kept (lists, fit records,
+  screenings, decisions, outcomes) and carries its interval ({{ '%d' % (u.config.confidence * 100) }}%)
+  and its n; below {{ u.config.min_sample }} cases it is marked <i>too few to judge</i>.
+  Each quarterly recalibration run stores these numbers with it. Report only — people decide what to change.
+  <a href="/usefulness.json">JSON</a>
+</p>
+
+<div class="card" id="companies">
+  <h3 style="margin:0 0 6px">1 · Companies: who proposed them, and how far they got</h3>
+  <table>
+    <thead><tr><th>Proposed by</th><th>Proposed</th><th>Interviewed</th><th>Reached a fit record</th><th>Confirmed need</th></tr></thead>
+    <tbody>
+    {% for r in u.companies %}
+      <tr><td>{{ r.label }}</td><td>{{ r.proposed }}</td><td>{{ r.interviewed }}</td>
+          <td>{{ r.fit_record.text() }}</td><td>{{ r.confirmed.text() }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="src">A fit record counts only when the company confirmed it; a confirmed need is a company-confirmed
+    "need confirmed". {{ u.companies_note }}</p>
+  <p style="font-size:13px;margin:6px 0 0">Matching Workspace — matches that reached a decided direction or beyond:
+    Engine-proposed {{ u.matches.engine.text() }} · person-proposed {{ u.matches.person.text() }}</p>
+</div>
+
+<div class="card" id="applications">
+  <h3 style="margin:0 0 6px">2 · Applications the Engine drafted</h3>
+  <table>
+    <thead><tr><th></th><th>Drafted</th><th>Confirmed by a company</th><th>Rejected by a person</th></tr></thead>
+    <tbody>
+      <tr><td>Named in the inventors' own texts</td><td>{{ u.applications.inventors.drafted }}</td>
+          <td>{{ u.applications.inventors.confirmed.text() }}</td><td>{{ u.applications.inventors.rejected.text() }}</td></tr>
+      <tr><td><b>Beyond the inventors'</b></td><td>{{ u.applications.beyond.drafted }}</td>
+          <td>{{ u.applications.beyond.confirmed.text() }}</td><td>{{ u.applications.beyond.rejected.text() }}</td></tr>
+    </tbody>
+  </table>
+  <p class="src">Share of drafted applications beyond the inventors': {{ u.applications.share_beyond.text() }}.
+    "Confirmed" = a person set its minimum requirement from an interview with a company.</p>
+</div>
+
+<div class="card" id="diagnosis">
+  <h3 style="margin:0 0 6px">3 · Diagnosis against the cause the TTO confirmed</h3>
+  <p style="margin:0 0 4px">The diagnosis frozen <b>before</b> the screening flagged the reason the TTO named:
+    <b>{{ u.diagnosis.flagged_before.text() }}</b></p>
+  <p style="margin:0 0 4px">The TTO kept the Engine's proposed reason (vs corrected it):
+    {{ u.diagnosis.tto_kept_engine_reason.text() }}</p>
+  <p class="src">{{ u.diagnosis.open }} screening(s) left the reason unknown or "other" (not counted);
+    {{ u.diagnosis.no_snapshot }} had no diagnosis frozen before the screening (not evaluable).</p>
+  {% if u.diagnosis.misses %}
+  <details><summary>Missed ({{ u.diagnosis.misses | length }})</summary>
+    <ul>{% for m in u.diagnosis.misses %}<li><a href="/asset/{{ m.asset_id }}#causes">{{ m.title }}</a> — TTO: {{ m.reason.replace('_', ' ') }} <span class="src">(snapshot {{ m.snapshot }})</span></li>{% endfor %}</ul>
+  </details>
+  {% endif %}
+</div>
+
+<div class="card" id="ranking">
+  <h3 style="margin:0 0 6px">4 · Ranking against later outcomes</h3>
+  <table>
+    <tbody>
+      <tr><td>Priority score (frozen at the time) — chance a good outcome ranked above a bad one (AUC)</td><td>{{ u.ranking.priority_auc.text() }}</td></tr>
+      <tr><td>Ventureability score (frozen in the decision) — AUC</td><td>{{ u.ranking.ventureability_auc.text() }}</td></tr>
+      <tr><td>"Advance" calls that ended well</td><td>{{ u.ranking.advance_ended_well.text() }}</td></tr>
+      <tr><td>"Park / Release candidate" calls that ended badly</td><td>{{ u.ranking.park_release_ended_badly.text() }}</td></tr>
+      <tr><td>Committee chose the route the Engine suggested</td><td>{{ u.ranking.committee_agreement.text() }}</td></tr>
+    </tbody>
+  </table>
+  <p class="src">AUC 0.5 = no better than chance. Good / bad outcomes as in config/recalibration.yaml; the
+    interval is a bootstrap with a fixed seed, so the same records always give the same numbers.</p>
+</div>
+
+<div class="card" id="speed">
+  <h3 style="margin:0 0 6px">5 · Time from intake to the first confirmed need</h3>
+  {% if u.speed.reached %}
+  <p style="margin:0">Median <b>{{ u.speed.median_days }}</b> days (quartiles {{ u.speed.q1_days }}–{{ u.speed.q3_days }})
+    on {{ u.speed.reached }} asset(s).</p>
+  {% else %}<p style="margin:0" class="muted">No asset has a company-confirmed need yet.</p>{% endif %}
+  <p class="src">{{ u.speed.waiting }} asset(s) still waiting{% if u.speed.waiting_median_days is not none %} (median {{ u.speed.waiting_median_days }} days so far){% endif %} — they are not counted in the median.</p>
+</div>
+
+<div class="card">
+  <h3 style="margin:0 0 6px">Read with care</h3>
+  <ul style="margin:0;font-size:13px">{% for c in u.caveats %}<li>{{ c }}</li>{% endfor %}</ul>
+</div>
+{% endblock %}

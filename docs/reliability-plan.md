@@ -104,6 +104,7 @@ attribution (principle 3):
   single percentages);
 - time from intake to first validated need.
 One "Usefulness" page; numbers feed the quarterly recalibration already in place.
+**Done** (src/forge/usefulness.py, /usefulness, `forge usefulness`, stored with each recalibration run).
 
 ## Separate track — before any real data
 

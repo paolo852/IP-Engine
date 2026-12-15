@@ -20,6 +20,7 @@ Dealroom) come from the environment — never flags.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 import uuid
@@ -57,6 +58,7 @@ COMMAND_PERMISSIONS = {
     "decide": "decide",
     "outcome": "record_outcome",
     "recalibrate": "recalibrate",
+    "usefulness": "view",
     "delete": "delete_asset",
     "seed": "ingest",
     "serve": "view",
@@ -696,13 +698,44 @@ def cmd_recalibrate(args, session: Session) -> int:
     since = None
     if args.since_days is not None:
         since = datetime.now(timezone.utc) - timedelta(days=args.since_days)
+    from .usefulness import usefulness_from_dir
+
+    useful = usefulness_from_dir(session, "config")
     result = run_recalibration(
         session,
         scoring_config=load_scoring_config("config/scoring.yaml"),
         config=load_recalibration_config("config/recalibration.yaml"),
         since=since,
+        usefulness=useful.to_json(),
     )
     print(result.summary())
+    print("usefulness numbers stored with this run (see `forge usefulness`)")
+    return 0
+
+
+def cmd_usefulness(args, session: Session) -> int:
+    """T32: usefulness measured from the records already kept (report only)."""
+    from .usefulness import usefulness_from_dir
+
+    u = usefulness_from_dir(session, "config")
+    if args.json:
+        print(json.dumps(u.to_json(), indent=2, default=str))
+        return 0
+    print("Companies proposed -> fit record / confirmed need")
+    for r in u.companies:
+        print(f"  {r.label}: {r.proposed} proposed, {r.interviewed} interviewed; "
+              f"fit record {r.fit_record.text()}; confirmed need {r.confirmed.text()}")
+    a = u.applications
+    print(f"Applications beyond the inventors': {a['share_beyond'].text()}; "
+          f"confirmed {a['beyond']['confirmed'].text()}")
+    print(f"Diagnosis flagged the TTO's reason beforehand: {u.diagnosis['flagged_before'].text()}")
+    rk = u.ranking
+    print(f"Priority AUC: {rk['priority_auc'].text()}")
+    print(f"Ventureability AUC: {rk['ventureability_auc'].text()}")
+    print(f"Engine-committee agreement: {rk['committee_agreement'].text()}")
+    sp = u.speed
+    print(f"Days to first confirmed need: median {sp['median_days']} "
+          f"({sp['reached']} reached, {sp['waiting']} waiting)")
     return 0
 
 
@@ -848,6 +881,10 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("recalibrate", help="run the recalibration loop")
     p.add_argument("--since-days", type=int, default=None)
     p.set_defaults(func=cmd_recalibrate)
+
+    p = sub.add_parser("usefulness", help="usefulness measured in ordinary use (T32)")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_usefulness)
 
     p = sub.add_parser("delete", help="remove an asset and all its derived data")
     p.add_argument("asset_id")

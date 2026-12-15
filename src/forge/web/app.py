@@ -14,7 +14,7 @@ from datetime import date
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, RedirectResponse, Response, JSONResponse
 from fastapi.templating import Jinja2Templates
 
 from ..config import (
@@ -265,6 +265,33 @@ def create_app(
                 request, "priorities.html",
                 {"sl": sl, "cfg": pcfg, "principal": principal, "mode": gov.mode, "nav": "priorities"},
             )
+        finally:
+            session.close()
+
+    @app.get("/usefulness.json")
+    def usefulness_json() -> JSONResponse:
+        """T32 numbers as JSON (the same the page and the recalibration log show)."""
+        from ..usefulness import usefulness_from_dir
+
+        _principal()
+        session = session_factory()
+        try:
+            return JSONResponse(usefulness_from_dir(session, config_dir).to_json())
+        finally:
+            session.close()
+
+    @app.get("/usefulness", response_class=HTMLResponse)
+    def usefulness_page(request: Request) -> HTMLResponse:
+        """T32: is the Engine useful in ordinary use? Report only, from kept records."""
+        from ..usefulness import usefulness_from_dir
+
+        principal = _principal()
+        session = session_factory()
+        try:
+            u = usefulness_from_dir(session, config_dir)
+            return _TEMPLATES.TemplateResponse(
+                request, "usefulness.html",
+                {"u": u, "principal": principal, "mode": gov.mode, "nav": "usefulness"})
         finally:
             session.close()
 

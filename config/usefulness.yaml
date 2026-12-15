@@ -1,0 +1,24 @@
+# Usefulness measured in ordinary use (reliability plan T32) — CONFIG, not code (rule 3).
+# Every number is computed from records FORGE already keeps (lists, fit records,
+# screenings, decisions, outcomes, frozen diagnosis snapshots). Nothing here learns:
+# the page and the quarterly recalibration log only REPORT; people decide.
+
+confidence: 0.95          # level of every interval shown (Wilson for rates, bootstrap for AUC)
+bootstrap_samples: 1000   # resamples for the rank-metric interval
+seed: 7                   # fixed, so the same records always give the same interval
+min_sample: 5             # below this a number is shown but marked "too few to judge"
+
+# Who proposed a company on an adopter list, read from the list record's `model`.
+# Anything not listed here counts as the Engine (a generator wrote it).
+list_origins:
+  needgen-v1: engine_graph          # Engine, from the relationship graph
+  discovery-promoted: engine_public # Engine found it in a public source; a person promoted it
+  researcher-tip: person            # "I know this company" (graph layer 2)
+origin_labels:
+  engine_graph: "Engine — university network"
+  engine_public: "Engine — public sources (promoted by a person)"
+  person: "Person — researcher tip or direct interview"
+
+# Recommendation buckets for the rank metrics (T30 labels frozen in the snapshots).
+positive_recommendations: [advance]
+negative_recommendations: [park, release]

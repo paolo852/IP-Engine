@@ -322,8 +322,15 @@ Reliability plan (docs/reliability-plan.md) — make each capability checkable a
   applications, companies, recommendation; every line with its source or "assumed — to verify") for today
   (/asset/{id}/report + .md), for a run (built only from what it admitted) and as a blank template for a person
   (/report/template.md); `forge evaluate --report --probe --no-replay`. Not yet: H2020/FP7 CORDIS exports.
-- **T32** Usefulness measured in ordinary use (attribution, fit-gate conversion, diagnosis accuracy,
-  rank metrics with confidence intervals).
+- **T32** Usefulness measured in ordinary use. Done: src/forge/usefulness.py + config/usefulness.yaml, /usefulness
+  page (+ .json, sidebar "Usefulness"), `forge usefulness [--json]`; from kept records only: companies by proposer
+  (Engine graph / Engine public, promoted / person) → company-confirmed fit record and confirmed need; Workspace
+  matches by proposer; Engine applications inventors' vs beyond → confirmed (interview requirement) / rejected;
+  diagnosis frozen BEFORE the TTO screening vs the reason the TTO named (barrier or its cause) + misses; rank
+  metrics vs later terminal outcomes (priority + ventureability AUC with fixed-seed bootstrap interval, Advance /
+  Park-Release precision, Engine–committee agreement) using only snapshots/decisions dated before the outcome;
+  days intake → first confirmed need (waiting assets counted apart). Every rate with Wilson interval + n, "too few
+  to judge" below min_sample; each recalibration run stores the numbers (recalibration_log.usefulness, 0027).
 ---
 ## 9. Test fixtures
 Public patent **US10041971B2** (diamond NV-centre scanning sensor) is the standard

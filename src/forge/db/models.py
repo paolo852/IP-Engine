@@ -512,6 +512,9 @@ class RecalibrationLog(Base):
     verdict: Mapped[str] = mapped_column(String(32), nullable=False)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     weights_snapshot: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    # T32: the usefulness numbers in force when this run was made (attribution,
+    # fit-gate conversion, diagnosis accuracy, rank metrics with intervals).
+    usefulness: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
 
 
 # ---------------------------------------------------------------------------
