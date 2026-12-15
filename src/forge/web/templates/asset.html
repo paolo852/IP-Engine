@@ -397,11 +397,13 @@
     </table>
     <p class="src" style="margin:4px 0 0">Unknown factors are left out of the priority, never guessed; they lower the share known. Weights and thresholds: config/priority.yaml. <a href="/priorities">Portfolio shortlist</a></p>
   </details>
+  <p class="src" style="margin:6px 0 0"><a href="/asset/{{ asset.id }}/report">Assessment report A–E</a></p>
   <details id="evaluate" {{ 'open' if evaluation_runs }}><summary class="src" style="cursor:pointer">Evaluate as of a past date{% if evaluation_runs %} · {{ evaluation_runs | length }} run(s){% endif %}</summary>
     <p class="src" style="margin:6px 0">Replays the diagnosis and the recommendation with only what was dated on or before that day — to compare the Engine with what happened since. Undated inputs, today's status and later judgements are left out; every run is leak-checked and keeps its manifest.</p>
     {% if can.validate %}
     <form method="post" action="/asset/{{ asset.id }}/flow/evaluate" style="display:flex;gap:6px;align-items:center;margin:0 0 6px">
       <input type="date" name="as_of" required max="{{ (today - timedelta_1).isoformat() }}" aria-label="Cut-off date">
+      <label class="src" style="margin:0;display:flex;gap:4px;align-items:center"><input type="checkbox" name="probe" value="1"> ask the model what it already knows</label>
       <button type="submit" class="btn-sm">Evaluate</button></form>
     {% endif %}
     {% for r in evaluation_runs %}<div class="src"><a href="/asset/{{ asset.id }}/evaluation/{{ r.id }}">As of {{ r.as_of.isoformat() }}</a> → <b>{{ r.result.label }}</b>{% if r.result.score is not none %} ({{ '%.2f' % r.result.score }}){% endif %} · run {{ r.created_at.strftime('%-d %b %Y') }} by {{ r.created_by }}</div>{% endfor %}

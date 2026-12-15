@@ -14,7 +14,7 @@ from datetime import date
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
 from ..config import (
@@ -167,6 +167,84 @@ def create_app(
                 "nav": "board",
             },
         )
+
+    def _report_for(asset_id: str, principal):
+        from ..output.report import report_from_context
+
+        try:
+            aid = uuid.UUID(asset_id)
+        except ValueError:
+            raise HTTPException(status_code=404, detail="invalid asset id")
+        session = session_factory()
+        try:
+            asset = get_asset(session, aid)
+            if asset is None:
+                raise HTTPException(status_code=404, detail="asset not found")
+            ctx = asset_flow_context(session, asset, principal, _can, flow_cfgs)
+            return asset, report_from_context(asset, ctx)
+        finally:
+            session.close()
+
+    def _run_report(asset_id: str, run_id: str):
+        from ..db.models import EvaluationRun
+        from ..output.report import report_from_run
+
+        session = session_factory()
+        try:
+            try:
+                run = session.get(EvaluationRun, uuid.UUID(run_id))
+            except ValueError:
+                run = None
+            if run is None or str(run.asset_id) != asset_id:
+                raise HTTPException(status_code=404, detail="evaluation run not found")
+            asset = get_asset(session, run.asset_id)
+            return asset, report_from_run(asset, run)
+        finally:
+            session.close()
+
+    def _md(text: str, name: str) -> Response:
+        return Response(text, media_type="text/markdown; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+    @app.get("/asset/{asset_id}/report", response_class=HTMLResponse)
+    def asset_report(request: Request, asset_id: str) -> HTMLResponse:
+        """FORGE Asset Assessment Report, sections A–E, as this person may see it (T31b)."""
+        principal = _principal()
+        asset, rep = _report_for(asset_id, principal)
+        return _TEMPLATES.TemplateResponse(request, "report.html", {
+            "rep": rep, "asset": asset, "md_url": f"/asset/{asset_id}/report.md", "principal": principal,
+            "mode": gov.mode, "nav": "portfolio"})
+
+    @app.get("/asset/{asset_id}/report.md")
+    def asset_report_md(asset_id: str) -> Response:
+        from ..output.report import to_markdown
+
+        asset, rep = _report_for(asset_id, _principal())
+        return _md(to_markdown(rep), f"forge-report-{asset_id[:8]}.md")
+
+    @app.get("/asset/{asset_id}/evaluation/{run_id}/report", response_class=HTMLResponse)
+    def run_report(request: Request, asset_id: str, run_id: str) -> HTMLResponse:
+        principal = _principal()
+        asset, rep = _run_report(asset_id, run_id)
+        return _TEMPLATES.TemplateResponse(request, "report.html", {
+            "rep": rep, "asset": asset, "md_url": f"/asset/{asset_id}/evaluation/{run_id}/report.md",
+            "principal": principal, "mode": gov.mode, "nav": "portfolio"})
+
+    @app.get("/asset/{asset_id}/evaluation/{run_id}/report.md")
+    def run_report_md(asset_id: str, run_id: str) -> Response:
+        from ..output.report import to_markdown
+
+        _principal()
+        asset, rep = _run_report(asset_id, run_id)
+        return _md(to_markdown(rep), f"forge-report-{asset_id[:8]}-as-of.md")
+
+    @app.get("/report/template.md")
+    def report_template() -> Response:
+        """The blank A–E template for a person to fill in (to compare with the Engine's)."""
+        from ..output.report import blank_template
+
+        _principal()
+        return _md(blank_template(), "forge-assessment-report-template.md")
 
     @app.get("/priorities", response_class=HTMLResponse)
     def priorities(request: Request, capacity: int | None = None) -> HTMLResponse:

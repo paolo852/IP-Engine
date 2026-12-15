@@ -5,7 +5,8 @@
 <h2 style="font-size:19px;margin:0 0 2px">Evaluation as of {{ run.as_of.isoformat() }}</h2>
 <p class="muted" style="margin:0 0 14px">What the Engine would have said on that day, with only what was dated on or before it.
   Run {{ run.created_at.strftime('%-d %b %Y') }} by {{ run.created_by }} · leak check <b>{{ run.leak_check }}</b> ·
-  <a href="/asset/{{ asset.id }}/evaluation/{{ run.id }}.json">download manifest + ledger (JSON)</a></p>
+  <a href="/asset/{{ asset.id }}/evaluation/{{ run.id }}.json">download manifest + ledger (JSON)</a> ·
+  <a href="/asset/{{ asset.id }}/evaluation/{{ run.id }}/report">assessment report A–E as of then</a></p>
 
 {% set r = run.result %}
 <div class="card" id="result">
@@ -31,6 +32,8 @@
   <p class="flag todo" style="margin:0 0 8px;font-size:13px">{{ m.contamination_risk }}</p>
   <table style="font-size:13px">
     <tr><th style="width:200px">Engine version</th><td>{{ m.engine_version }} · run on {{ m.run_on }}</td></tr>
+    <tr><th>Streams</th><td>{{ m.streams or 'stored records admitted by their date' }}</td></tr>
+    {% if m.contamination_probe %}<tr><th>Contamination probe</th><td>{% if m.contamination_probe.status == 'done' %}{{ m.contamination_probe.model }}: {{ m.contamination_probe.verdict }}{% for e in m.contamination_probe.events %}<div class="src">{{ e.year }} — {{ e.event }}</div>{% endfor %}{% else %}failed: {{ m.contamination_probe.note }}{% endif %}</td></tr>{% endif %}
     <tr><th>Sources</th><td>{% for k, c in m.sources.items() %}{{ k.replace('_', ' ') }} {{ c.admitted }} in / {{ c.left_out }} out{% if not loop.last %} · {% endif %}{% endfor %}</td></tr>
     <tr><th>Prompt versions</th><td class="src">{% for k, v in m.prompt_versions.items() %}{{ k }} {{ v }}{% if not loop.last %} · {% endif %}{% endfor %}</td></tr>
     <tr><th>Config (sha-256)</th><td class="src">{% for k, v in m.config_sha256.items() %}{{ k }} {{ v }}{% if not loop.last %} · {% endif %}{% endfor %}</td></tr>

@@ -321,10 +321,23 @@ def cmd_evaluate(args, session: Session) -> int:
         print("error: asset not found", file=sys.stderr)
         return 1
     try:
+        from .replay import replay_sources
+
+        probe_llm = None
+        if args.probe:
+            from .config import load_governance_config
+            from .web.adding import document_llm
+
+            probe_llm, why = document_llm("config", load_governance_config(
+                _os.environ.get("FORGE_GOVERNANCE_CONFIG", "config/governance.yaml")))
+            if probe_llm is None:
+                print(f"error: contamination probe not run: {why}", file=sys.stderr)
+                return 1
         run = evaluate(session, asset, as_of=as_of, diagnosis_cfgs=_diagnosis_configs(),
                        causes_cfg=load_causes_config("config/causes.yaml"),
                        priority_cfg=load_priority_config("config/priority.yaml"),
-                       by=_os.environ.get("FORGE_USER", "cli"))
+                       by=_os.environ.get("FORGE_USER", "cli"),
+                       replay=None if args.no_replay else replay_sources("config"), probe_llm=probe_llm)
     except EvaluationError as exc:  # LeakError included: nothing is stored
         session.rollback()
         print(f"error: {exc}", file=sys.stderr)
@@ -332,6 +345,11 @@ def cmd_evaluate(args, session: Session) -> int:
     session.commit()
     if args.json:
         print(manifest_json(run))
+        return 0
+    if args.report:
+        from .output.report import report_from_run, to_markdown
+
+        print(to_markdown(report_from_run(asset, run)))
         return 0
     r = run.result
     left = sum(1 for i in run.ledger if not i["included"])
@@ -754,6 +772,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("asset_id")
     p.add_argument("--as-of", required=True, help="cut-off date YYYY-MM-DD")
     p.add_argument("--json", action="store_true", help="print the manifest, result and ledger as JSON")
+    p.add_argument("--no-replay", action="store_true",
+                   help="use stored stream records by date instead of re-querying the streams as of the date")
+    p.add_argument("--probe", action="store_true", help="ask the LLM what it already knows (contamination probe)")
+    p.add_argument("--report", action="store_true", help="print the assessment report A-E (Markdown)")
     p.set_defaults(func=cmd_evaluate)
 
     p = sub.add_parser("diagnose", help="why is an asset dormant? (omit id for the portfolio view)")

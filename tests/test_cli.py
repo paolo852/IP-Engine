@@ -254,3 +254,11 @@ def test_evaluate_as_of_a_date(session, capsys):
     assert '"ledger"' in capsys.readouterr().out
     assert main(["evaluate", str(asset.id), "--as-of", "2999-01-01"]) == 1  # the future is refused
     assert main(["evaluate", str(asset.id), "--as-of", "not-a-date"]) == 2
+
+
+def test_evaluate_prints_the_report(session, capsys):
+    asset = save_asset(session, synthetic_patent_bundle())
+    assert main(["evaluate", str(asset.id), "--as-of", "2020-01-01", "--report"]) == 0
+    out = capsys.readouterr().out
+    assert "## A. Technology" in out and "## E. Recommendation" in out
+    assert main(["evaluate", str(asset.id), "--as-of", "2020-01-01", "--no-replay"]) == 0

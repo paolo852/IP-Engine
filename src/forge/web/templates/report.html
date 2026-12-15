@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Assessment report — {{ asset.title }}{% endblock %}
+{% block content %}
+<p class="back"><a href="/asset/{{ asset.id }}">&larr; {{ asset.title }}</a></p>
+<div id="report">
+<h2 style="font-size:19px;margin:0 0 2px">{{ rep.title }}</h2>
+<p class="muted" style="margin:0 0 6px">{{ rep.subtitle }}</p>
+<p class="src" style="margin:0 0 14px"><a href="{{ md_url }}">Download (Markdown)</a> ·
+  <a href="/report/template.md">Blank template for a person to fill in</a> ·
+  <a href="#" onclick="window.print();return false">Print</a></p>
+{% for s in rep.sections %}
+<div class="card" id="section-{{ s.letter }}">
+  <h2>{{ s.letter }}. {{ s.title }} <span class="muted" style="font-weight:400;font-size:13px">— {{ s.question }}</span></h2>
+  <ul style="margin:0;padding-left:18px">
+  {% for line in s.lines %}
+    <li style="margin:0 0 6px;font-size:13.5px">{{ line.text }}<br><span class="src">Source: {% if line.source == 'assumed — to verify' %}<span class="flag todo">assumed — to verify</span>{% else %}{{ line.source }}{% endif %}</span></li>
+  {% endfor %}
+  </ul>
+</div>
+{% endfor %}
+{% for n in rep.notes if n %}<p class="src" style="margin:0 0 4px">{{ n }}</p>{% endfor %}
+</div>
+{% endblock %}

@@ -845,7 +845,7 @@ def register_flow_routes(app: FastAPI, *, session_factory, principal_fn, gov, cf
         return cand
 
     @app.post("/asset/{asset_id}/flow/evaluate")
-    def flow_evaluate(asset_id: str, as_of: str = Form(...)):
+    def flow_evaluate(asset_id: str, as_of: str = Form(...), probe: str = Form("")):
         """Replay the assessment as of a past date (T31): admitted inputs only, leak-checked, stored."""
         from ..causes import load_causes_config
         from ..evaluation import evaluate
@@ -858,10 +858,20 @@ def register_flow_routes(app: FastAPI, *, session_factory, principal_fn, gov, cf
                 cut = date.fromisoformat(as_of)
             except ValueError:
                 raise ValueError("give the cut-off as a date (YYYY-MM-DD)")
+            from ..replay import replay_sources
+
+            probe_llm = None
+            if probe:
+                from .adding import document_llm
+
+                probe_llm, why = document_llm(cfgs["config_dir"], gov)
+                if probe_llm is None:
+                    raise ValueError(f"contamination probe not run: {why}")
             run = evaluate(session, asset, as_of=cut, diagnosis_cfgs=cfgs["diagnosis"],
                            causes_cfg=load_causes_config(f"{cfgs['config_dir']}/causes.yaml"),
                            priority_cfg=load_priority_config(f"{cfgs['config_dir']}/priority.yaml"),
-                           config_dir=cfgs["config_dir"], by=principal.name)
+                           config_dir=cfgs["config_dir"], by=principal.name,
+                           replay=replay_sources(cfgs["config_dir"]), probe_llm=probe_llm)
             session.commit()
             created["id"] = run.id
             return f"evaluated as of {cut.isoformat()}"

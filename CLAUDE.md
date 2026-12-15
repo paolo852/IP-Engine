@@ -314,8 +314,14 @@ Reliability plan (docs/reliability-plan.md) — make each capability checkable a
   exclusion; leak check (admitted dates + any later date/year in the result text) — a leaking run is never stored;
   manifest (engine version, config hashes, prompt versions, models behind admitted inputs = contamination risk,
   source counts); confidential documents count but are never quoted in a run; table evaluation_run (0026).
-  **T31b next**: Asset Assessment Report A–E export; streams re-queried with date filters (citations, neighbours,
-  CORDIS H2020/FP7 by start date, S3 by publication date); optional contamination probe.
+  **T31b done**: src/forge/replay.py — streams re-queried as of the cut-off from the stored profile's terms
+  (CORDIS by project start, S3 only with a `published` date ≤ cut-off, EPO OPS with `pd<=` + citations by date,
+  S4 deterministic; private/mock funding never replayed; the profile is a declared exception = contamination
+  risk); market pull known again in past runs; optional contamination probe (LLM asked what it knows; manifest
+  only, never the result); src/forge/output/report.py — FORGE Asset Assessment Report A–E (technology, diagnosis,
+  applications, companies, recommendation; every line with its source or "assumed — to verify") for today
+  (/asset/{id}/report + .md), for a run (built only from what it admitted) and as a blank template for a person
+  (/report/template.md); `forge evaluate --report --probe --no-replay`. Not yet: H2020/FP7 CORDIS exports.
 - **T32** Usefulness measured in ordinary use (attribution, fit-gate conversion, diagnosis accuracy,
   rank metrics with confidence intervals).
 ---

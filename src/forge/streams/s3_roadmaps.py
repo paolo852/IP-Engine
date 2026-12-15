@@ -30,6 +30,7 @@ class CorpusDoc:
     doc_type: str  # roadmap | standard | regulation
     text: str
     url: str | None = None
+    published: str | None = None  # ISO date; needed to use the document in an "as of" evaluation (T31b)
 
 
 def load_corpus(path: str) -> list[CorpusDoc]:
@@ -49,6 +50,7 @@ def load_corpus(path: str) -> list[CorpusDoc]:
                     doc_type=raw.get("doc_type", "document"),
                     text=raw.get("text", ""),
                     url=raw.get("url"),
+                    published=raw.get("published"),
                 )
             )
     return docs

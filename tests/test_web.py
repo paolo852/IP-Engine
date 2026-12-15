@@ -1348,3 +1348,30 @@ def test_evaluate_as_of_from_the_asset_page(client, seeded, monkeypatch):
                        follow_redirects=False).status_code == 403
     assert client.get(r.url.path).status_code == 200  # a viewer may read a run
     assert client.get(f"/asset/{enz.id}/evaluation/{__import__('uuid').uuid4()}").status_code == 404
+
+
+def test_assessment_report_a_to_e_and_template(client, seeded):
+    enz = _asset(seeded, "Enzymatic")
+    page = client.get(f"/asset/{enz.id}/report").text
+    for letter in "ABCDE":
+        assert f'id="section-{letter}"' in page
+    assert "FORGE Asset Assessment Report" in page and "Source:" in page
+    assert f'href="/asset/{enz.id}/report"' in client.get(f"/asset/{enz.id}").text
+    md = client.get(f"/asset/{enz.id}/report.md")
+    assert md.status_code == 200 and "## E. Recommendation" in md.text and "attachment" in md.headers["content-disposition"]
+    assert "## A. Technology" in client.get("/report/template.md").text
+    r = client.post(f"/asset/{enz.id}/flow/evaluate", data={"as_of": "2023-06-30"})
+    assert "Streams" in r.text
+    run_path = r.url.path
+    rr = client.get(run_path + "/report").text
+    assert "evaluation as of 2023-06-30" in rr and 'id="section-E"' in rr
+    assert "## B. Diagnosis" in client.get(run_path + "/report.md").text
+    assert client.get(f"/asset/{enz.id}/report.md".replace(str(enz.id), "nope")).status_code == 404
+
+
+def test_contamination_probe_without_a_key_says_so(client, seeded, monkeypatch):
+    monkeypatch.delenv("FORGE_LLM_API_KEY", raising=False)
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    enz = _asset(seeded, "Enzymatic")
+    r = client.post(f"/asset/{enz.id}/flow/evaluate", data={"as_of": "2023-06-30", "probe": "1"})
+    assert "contamination probe not run" in r.text
