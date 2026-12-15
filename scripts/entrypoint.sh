@@ -17,10 +17,17 @@ if [ "${FORGE_AUTO_MIGRATE}" = "1" ]; then
   forge db upgrade
 fi
 
-#   FORGE_PUBLIC_FUNDING=1 -> load the CORDIS open-data export (EU R&I funding) if not loaded yet
+#   FORGE_PUBLIC_FUNDING=1 -> load the CORDIS open-data export (EU R&I funding) if not loaded yet.
+# It runs in the BACKGROUND: the download + parse takes minutes, longer than a host's
+# port-binding timeout (Render), so the server must not wait for it. The corpus is
+# written atomically (.part then rename) and the app picks it up on the next request
+# that needs it (the index is keyed on the file's mtime); until then S1 public funding
+# and CORDIS company discovery simply have no corpus, as when the variable is off.
 if [ "${FORGE_PUBLIC_FUNDING}" = "1" ] && [ ! -f data/cordis_projects.jsonl.gz ]; then
-  echo "[entrypoint] loading EU public-funding corpus from CORDIS..."
-  forge public-funding load || echo "[entrypoint] CORDIS download failed (continuing without it)"
+  echo "[entrypoint] loading EU public-funding corpus from CORDIS in the background..."
+  ( nice -n 10 forge public-funding load \
+      && echo "[entrypoint] CORDIS corpus ready" \
+      || echo "[entrypoint] CORDIS download failed (continuing without it)" ) &
 fi
 
 if [ "${FORGE_AUTO_SEED}" = "1" ]; then
