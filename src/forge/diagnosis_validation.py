@@ -71,12 +71,27 @@ def findings_of(diagnosis: Diagnosis) -> dict[str, str]:
 
 
 def snapshot_diagnosis(
-    session: Session, asset: Asset, *, trigger: str, **cfgs
+    session: Session, asset: Asset, *, trigger: str, causes_cfg: dict | None = None, **cfgs
 ) -> DiagnosisSnapshot:
-    """Compute the diagnosis now and freeze it (e.g. when a decision is recorded)."""
-    return save_snapshot(
-        session, asset.id, findings_of(diagnose_asset(session, asset, **cfgs)), trigger=trigger
-    )
+    """Compute the diagnosis now and freeze it (e.g. when a decision is recorded).
+
+    The ten causes (T29) are frozen with it as ``cause:<id>`` keys, so their accuracy
+    can be measured later against outcomes; the barrier validation ignores those keys."""
+    import os
+
+    diagnosis = diagnose_asset(session, asset, **cfgs)
+    findings = findings_of(diagnosis)
+    if causes_cfg is None:
+        path = os.path.join(os.environ.get("FORGE_CONFIG_DIR", "config"), "causes.yaml")
+        if os.path.exists(path):
+            from .causes import load_causes_config
+
+            causes_cfg = load_causes_config(path)
+    if causes_cfg is not None:
+        from .causes import causes_for
+
+        findings.update(causes_for(session, asset, diagnosis, causes_cfg).statuses())
+    return save_snapshot(session, asset.id, findings, trigger=trigger)
 
 
 # -- validation --------------------------------------------------------------

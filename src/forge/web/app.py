@@ -187,10 +187,26 @@ def create_app(
                 diagnosis_cfg=diagnosis_cfgs["cfg"],
                 persist=False,
             )
+            from ..causes import causes_for, load_causes_config
+            from ..db.models import Asset as _Asset
+
+            causes_cfg = load_causes_config(f"{config_dir}/causes.yaml")
+            cause_tally = {cid: {"label": spec["label"], "nature": spec["nature"], "indicated": 0,
+                                 "contested": 0, "not_indicated": 0, "unknown": 0}
+                           for cid, spec in causes_cfg["causes"].items()}
+            asset_causes = {}
+            for d in pf.diagnoses:
+                a = session.get(_Asset, d.asset_id)
+                if a is None:
+                    continue
+                cd = causes_for(session, a, d, causes_cfg)  # statuses only; no fact text is shown here
+                asset_causes[d.asset_id] = cd
+                for c in cd.causes:
+                    cause_tally[c.cause][c.status] += 1
             return _TEMPLATES.TemplateResponse(
                 request,
                 "diagnosis.html",
-                {"pf": pf, "validation": validation, "principal": principal, "mode": gov.mode,
+                {"pf": pf, "validation": validation, "cause_tally": cause_tally, "asset_causes": asset_causes, "principal": principal, "mode": gov.mode,
                  "nav": "diagnosis"},
             )
         finally:
@@ -479,9 +495,12 @@ def create_app(
             # Freeze the diagnosis that informed this decision (for later rule
             # validation). Best-effort: never lose the decision over it.
             try:
+                from ..causes import load_causes_config
                 from ..diagnosis_validation import snapshot_diagnosis
 
-                snapshot_diagnosis(session, asset, trigger="decision", **diagnosis_cfgs)
+                snapshot_diagnosis(session, asset, trigger="decision",
+                                   causes_cfg=load_causes_config(f"{config_dir}/causes.yaml"),
+                                   **diagnosis_cfgs)
             except Exception:  # noqa: BLE001
                 session.rollback()
         finally:

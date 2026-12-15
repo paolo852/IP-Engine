@@ -114,7 +114,7 @@
       {% if screening %}
         <p style="margin:0 0 6px;font-size:13.5px">Last check by {{ screening.checked_by }} ({{ screening.checked_at.date().isoformat() }}):
           {{ DORMANCY_STATUSES[screening.dormancy_status] }} · {{ RIGHTS_STATUSES[screening.rights_status] }} ·
-          know-how: {{ screening.know_how_holder or "—" }} · reason: {{ barrier_labels.get(screening.inactivity_reason, screening.inactivity_reason) }}
+          know-how: {{ screening.know_how_holder or "—" }} · reason: {{ barrier_labels.get(screening.inactivity_reason) or cause_labels.get(screening.inactivity_reason) or screening.inactivity_reason }}
           ({{ screening.reason_source.replace('_', ' ') }})</p>
       {% endif %}
       {% if can.screen %}
@@ -128,7 +128,12 @@
         <label>Reason for inactivity <span class="hint">(confirm the Engine's proposal or correct it)</span></label>
         {% set chosen = screening.inactivity_reason if screening else (diagnosis.primary.barrier if diagnosis.primary else 'unknown') %}
         <select name="inactivity_reason">
+          <optgroup label="Specific barrier">
           {% for k, v in barrier_labels.items() %}<option value="{{ k }}" {{ 'selected' if chosen == k }}>{{ v }}{% if diagnosis.primary and diagnosis.primary.barrier == k %} — Engine's proposal{% endif %}</option>{% endfor %}
+          </optgroup>
+          <optgroup label="Broader cause">
+          {% for k, v in cause_labels.items() %}<option value="{{ k }}" {{ 'selected' if chosen == k }}>{{ v }}</option>{% endfor %}
+          </optgroup>
           <option value="other" {{ 'selected' if chosen == 'other' }}>Other (explain in the note)</option>
           <option value="unknown" {{ 'selected' if chosen == 'unknown' }}>Unknown — stays open until checked</option>
         </select>
@@ -639,12 +644,25 @@
     <p class="src" style="margin:8px 0 0">An item without a source is an assumption to verify in an interview, never a fact. The gap compares the requirement with the performance demonstrated in the dossier.</p>
   </div>
   <div role="tabpanel" id="tab-why" aria-labelledby="t-why" hidden>
-    {% if screening %}<p style="margin:0 0 8px"><b>{{ barrier_labels.get(screening.inactivity_reason, screening.inactivity_reason.replace('_', ' ')) }}</b> — {{ 'confirmed by the TTO' if screening.reason_source == 'engine_confirmed' else 'set by the TTO' }} on {{ screening.checked_at.strftime('%-d %b %Y') }}</p>{% endif %}
-    {% for f in diagnosis.findings if f.status.value == 'indicated' %}
-      <p style="margin:0 0 6px"><b>{{ f.label }}</b> — <span class="muted">indicated by the Engine: {{ f.detail }}</span>{% if f.evidence %}<br><span class="src">← {{ f.evidence | join(" · ") }}</span>{% endif %}</p>
-    {% else %}<p class="muted" style="margin:0 0 6px">The Engine indicates no reason with evidence.</p>{% endfor %}
-    {% set unknown = diagnosis.findings | selectattr('status.value', 'equalto', 'unknown') | list %}
-    {% if unknown %}<p class="src" style="margin:0">{{ unknown | length }} possible reason(s) still unknown ({{ unknown[:2] | map(attribute='label') | join(', ') }}…) · <a href="#grounding">see the full diagnosis</a></p>{% endif %}
+    {% if screening %}<p style="margin:0 0 8px"><b>{{ barrier_labels.get(screening.inactivity_reason) or cause_labels.get(screening.inactivity_reason) or screening.inactivity_reason.replace('_', ' ') }}</b> — {{ 'confirmed by the TTO' if screening.reason_source == 'engine_confirmed' else 'set by the TTO' }} on {{ screening.checked_at.strftime('%-d %b %Y') }}</p>{% endif %}
+    {% set lead = causes.leading %}
+    <p style="margin:0 0 8px">{% if lead %}Leading cause{{ 's' if lead | length > 1 }}: <b>{{ lead | map(attribute='label') | join(', ') }}</b>{% else %}<span class="muted">No cause indicated by evidence yet.</span>{% endif %}
+      <span class="src">· {{ causes.unknown_count }} of 9 causes without evidence either way</span></p>
+    <div id="causes">
+    {% for c in causes.causes %}
+      <details class="cause" style="border-top:1px solid var(--line);padding:6px 0" {{ 'open' if c.status in ('indicated', 'contested') and c.cause != 'information_gap' }}>
+        <summary style="cursor:pointer"><b>{{ c.label }}</b>
+          <span class="pill {{ {'indicated': 'park', 'contested': 'watch', 'not_indicated': 'license', 'unknown': ''}[c.status] }}">{{ {'indicated': 'indicated', 'contested': 'contested', 'not_indicated': 'not indicated', 'unknown': 'unknown'}[c.status] }}</span>
+          {% if c.status != 'unknown' %}<span class="src">confidence {{ c.confidence }}</span>{% endif %}
+          <span class="src">· {{ c.nature }}</span>{% if c.person_stated %} <span class="src">· named by the TTO</span>{% endif %}</summary>
+        {% if c.evidence_for %}<p class="src" style="margin:4px 0 2px">For</p><ul style="margin:0 0 4px 18px;padding:0;font-size:13.5px">{% for i in c.evidence_for %}<li>{{ i.text }} <span class="src">· {{ 'Engine' if i.by == 'engine' else ('record' if i.by == 'record' else i.by) }}</span></li>{% endfor %}</ul>{% endif %}
+        {% if c.evidence_against %}<p class="src" style="margin:4px 0 2px">Against</p><ul style="margin:0 0 4px 18px;padding:0;font-size:13.5px">{% for i in c.evidence_against %}<li>{{ i.text }} <span class="src">· {{ 'Engine' if i.by == 'engine' else ('record' if i.by == 'record' else i.by) }}</span></li>{% endfor %}</ul>{% endif %}
+        {% if c.context %}<p class="src" style="margin:4px 0 2px">Bears on it, does not decide it</p><ul style="margin:0 0 4px 18px;padding:0;font-size:13.5px">{% for i in c.context %}<li>{{ i.text }}</li>{% endfor %}</ul>{% endif %}
+        <p class="src" style="margin:2px 0 0">Check: {{ c.check }}</p>
+      </details>
+    {% endfor %}
+    </div>
+    <p class="src" style="margin:8px 0 0">A cause is a hypothesis until a person confirms it at screening. "Unknown" means no evidence either way — not "no problem". <a href="#grounding">Barrier rules in full</a></p>
   </div>
   <div role="tabpanel" id="tab-sources" aria-labelledby="t-sources" hidden>
     {% for e in evidence[:6] %}<p style="margin:0 0 8px;font-size:13.5px">{{ e.snippet }}{% if e.source.licence.value == 'synthetic' %} <span class="pill watch" title="Generated by the demo simulator, not real market data">synthetic data</span>{% endif %}<br><span class="src">{{ e.stream }} · {{ e.source.source_type }}:{% if e.link %}<a href="{{ e.link }}" target="_blank" rel="noopener">{{ e.source.locator }}</a>{% else %}{{ e.source.locator }}{% endif %} · {{ e.source.licence.value }}</span></p>

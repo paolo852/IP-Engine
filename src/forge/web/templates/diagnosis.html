@@ -12,6 +12,27 @@
 {% if pf.asset_count == 0 %}
   <div class="card empty">No assets yet.</div>
 {% else %}
+<div class="card" id="causes">
+  <h2>Ten causes across {{ pf.asset_count }} asset{{ '' if pf.asset_count == 1 else 's' }}
+    <span class="muted" style="font-weight:400;font-size:12px">(barrier rules + dossier + opportunities + interviews + TTO screening)</span></h2>
+  <table>
+    <thead><tr><th>Cause</th><th>Indicated</th><th>Contested</th><th>Not indicated</th><th>Unknown</th><th>Nature</th></tr></thead>
+    <tbody>
+      {% for cid, t in cause_tally.items() %}
+      <tr>
+        <td><strong>{{ t.label }}</strong></td>
+        <td class="score">{{ t.indicated }}</td>
+        <td>{{ t.contested if cid != 'information_gap' else '—' }}</td>
+        <td class="muted">{{ t.not_indicated }}</td>
+        <td class="muted">{{ t.unknown if cid != 'information_gap' else '—' }}</td>
+        <td class="src">{{ t.nature }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="src" style="margin:6px 0 0">"Information gap" is indicated on an asset when too many causes have no evidence either way — a reason to ask, not to park.</p>
+</div>
+
 <div class="card">
   <h2>Barriers across {{ pf.asset_count }} asset{{ '' if pf.asset_count == 1 else 's' }}</h2>
   <table>
@@ -33,11 +54,13 @@
 <div class="card">
   <h2>Per asset</h2>
   <table>
-    <thead><tr><th>Asset</th><th>Leading barrier</th><th>Indicated</th><th>Unknown</th></tr></thead>
+    <thead><tr><th>Asset</th><th>Leading cause</th><th>Leading barrier</th><th>Indicated</th><th>Unknown</th></tr></thead>
     <tbody>
       {% for d in pf.diagnoses %}
       <tr>
         <td><a href="/asset/{{ d.asset_id }}">{{ d.title or d.asset_id }}</a></td>
+        {% set cd = asset_causes.get(d.asset_id) %}
+        <td>{% if cd and cd.leading %}{{ cd.leading[0].label }} <span class="src">({{ cd.leading[0].confidence }})</span>{% else %}<span class="muted">none indicated</span>{% endif %}{% if cd and cd.unknown_count %} <span class="src">· {{ cd.unknown_count }} unknown</span>{% endif %}</td>
         <td>{% if d.primary %}{{ d.primary.label }}{% else %}<span class="muted">none indicated</span>{% endif %}</td>
         <td class="score">{{ d.indicated | length }}</td>
         <td class="muted">{{ d.unknown | length }}</td>

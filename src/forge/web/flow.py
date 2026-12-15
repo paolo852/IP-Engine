@@ -121,6 +121,12 @@ def asset_flow_context(session, asset, principal, can, cfgs: dict, *, today: dat
     renewals = list(session.query(RenewalDecision).filter_by(asset_id=asset.id)
                     .order_by(RenewalDecision.due_on.desc()))
     diagnosis = diagnose_asset(session, asset, **cfgs["diagnosis"])
+    from ..causes import causes_for, load_causes_config
+    from ..enrichment.dossier import may_see as _may_see
+
+    causes_cfg = load_causes_config(f"{cfgs['config_dir']}/causes.yaml")
+    causes = causes_for(session, asset, diagnosis, causes_cfg,
+                        may_see=lambda d: _may_see(d, principal, can))
     specs = load_sprints_config(f"{cfgs['config_dir']}/sprints.yaml")
     sprint = current_sprint(session, asset.id)
     hyp_companies = []
@@ -197,6 +203,8 @@ def asset_flow_context(session, asset, principal, can, cfgs: dict, *, today: dat
         "gate": gate_for(session, asset.id),
         "screening": latest_screening(session, asset.id),
         "diagnosis": diagnosis,
+        "causes": causes,
+        "cause_labels": {k: v["label"] for k, v in causes_cfg["causes"].items() if k != "information_gap"},
         "routing": compute_routing(session, asset.id, trl_cfg=cfgs["trl"]),
         "lists": lists,
         "fits": [(v, missing_for_gate(v)) for v in fits],

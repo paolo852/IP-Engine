@@ -290,7 +290,13 @@ Reliability plan (docs/reliability-plan.md) — make each capability checkable a
   (company level only) and the EPO OPS biblio search gives corporate applicants (universities, individuals and
   the asset's owners excluded); graph companies recognised and ranked first; every candidate links its project
   / patent; no LLM; a person promotes (weak lead, survives list regeneration) or dismisses (not re-proposed); audited.
-- **T29** Dormancy diagnosis on ten causes (for/against evidence, confidence, surmountable, check).
+- **T29** Dormancy diagnosis on ten causes (for/against evidence, confidence, surmountable, check). Done:
+  src/forge/causes.py + config/causes.yaml layered over the nine barrier rules (unchanged): technical, economic,
+  market, application, IP, team, timing, visibility, resources, information gap; each with evidence for/against
+  (barriers, quoted dossier facts, sourced requirement gaps, company-confirmed interviews, TTO screening — a
+  person weighs 2), context, a fixed-rule confidence, surmountable/structural and the check; no record ≠ evidence;
+  "unknown" counted into the information gap; "Why dormant" tab, screening may name a cause, /diagnosis tally;
+  causes frozen in diagnosis snapshots as cause:<id> for T32.
 - **T30** Prioritisation that tells assets apart: Advance / Investigate / Park / Release candidate,
   asset-level factors, capacity-constrained shortlist with reasons.
 - **T31** Evaluation mode "as of" a date across all sources + leak tests + run manifest + Asset

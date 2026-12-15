@@ -1296,3 +1296,22 @@ def test_discovery_on_the_companies_tab(client, session, monkeypatch):
     assert "say%20why" in r.headers["location"]
     page = client.get(f"/asset/{asset.id}").text
     assert "added as lead by ana" in page
+
+
+def test_why_dormant_tab_and_portfolio_show_the_ten_causes(client, seeded, monkeypatch):
+    enz = _asset(seeded, "Enzymatic")
+    page = client.get(f"/asset/{enz.id}").text
+    why = page.split('id="tab-why"')[1].split('id="tab-sources"')[0]
+    for label in ("Technical", "Economic", "Market", "Application", "IP and rights", "Team", "Timing",
+                  "Visibility", "Resources", "Information gap"):
+        assert f"<b>{label}</b>" in why
+    assert "of 9 causes without evidence either way" in why and "Check:" in why
+    monkeypatch.setenv("FORGE_ROLE", "tto")  # the TTO may name a broader cause at screening
+    ph = _demo(seeded, "Printed hydrogen")
+    assert '<optgroup label="Broader cause">' in client.get(f"/asset/{ph.id}").text
+    r = client.post(f"/asset/{ph.id}/flow/screening", data={
+        "dormancy_status": "stalled", "rights_status": "clear", "inactivity_reason": "visibility"})
+    why = r.text.split('id="tab-why"')[1].split('id="tab-sources"')[0]
+    assert "TTO screening names this as the reason (visibility)" in why and "named by the TTO" in why
+    pf = client.get("/diagnosis").text
+    assert "Ten causes across" in pf and "Leading cause" in pf and "Information gap" in pf

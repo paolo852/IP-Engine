@@ -1,0 +1,74 @@
+# Dormancy diagnosis on ten causes (reliability plan T29) — CONFIG, not code (rule 3).
+#
+# The nine rule-based barriers of diagnosis.yaml stay as they are; each cause below
+# gathers them with the dossier (T25), the opportunities (T27), the interviews and the
+# TTO's screening into: evidence FOR, evidence AGAINST, context (bears on the cause but
+# does not decide it), a confidence, whether the cause is surmountable or structural,
+# and the CHECK that would settle it. A cause with no evidence either way is an
+# information gap — counted and shown, never filled with a guess.
+#
+# Confidence (deterministic):
+#   no evidence either way          -> "unknown" (an information gap)
+#   evidence for only               -> indicated; high when weight >= high_weight, else medium
+#   evidence against only           -> not indicated; same confidence rule
+#   evidence both ways              -> contested; low
+# A person's statement (the TTO's screening) weighs person_weight; anything else weighs 1.
+high_weight: 2
+person_weight: 2
+# "Information gap" is itself indicated when at least this many of the nine causes are unknown.
+information_gap_min: 5
+# Words in a fact that show a test outside the lab (shared with the technology card).
+outside_lab_words: [field, pilot, site, plant, industrial, operational, in situ, real-world, customer, offshore, on-site]
+
+causes:
+  technical:
+    label: Technical
+    barriers: [low_maturity]
+    nature: surmountable
+    check: Ask the inventor what still does not work and for test results under real conditions.
+  economic:
+    label: Economic
+    barriers: [capital_intensity, regulatory_barrier]
+    nature: surmountable
+    structural_if: [capital_intensity]
+    check: Estimate the cost to reach the market (capex, certification) with an industry partner.
+  market:
+    label: Market
+    barriers: [weak_market_pull, no_validated_demand]
+    nature: surmountable
+    check: Interview three companies on the best application and record whether they confirm the need.
+  application:
+    label: Application
+    barriers: []
+    nature: surmountable
+    check: Set the minimum requirement of the best application from an interview or a document, and compare it with the demonstrated performance.
+  ip:
+    label: IP and rights
+    barriers: [fragmented_ownership, encumbrance]
+    nature: surmountable
+    check: The TTO confirms owners, co-owner agreement and existing licences at screening.
+  team:
+    label: Team
+    barriers: [team_engagement]
+    nature: surmountable
+    check: Ask who holds the know-how today and whether they are available to take it forward.
+  timing:
+    label: Timing
+    barriers: [residual_life]
+    nature: structural
+    check: Confirm the filing date and the renewal status; with little life left, only a fast licence makes sense.
+  visibility:
+    label: Visibility
+    barriers: []
+    nature: surmountable
+    check: Ask the TTO whether the asset was ever presented to companies, and add that history to the dossier.
+  resources:
+    label: Resources
+    barriers: []
+    nature: surmountable
+    check: Ask the TTO whether budget or people were ever assigned to exploit it, and add that history to the dossier.
+  information_gap:
+    label: Information gap
+    barriers: []
+    nature: surmountable
+    check: Answer the open checks of the unknown causes, starting with the first one listed.
