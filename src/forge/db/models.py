@@ -1304,3 +1304,35 @@ class AssessmentItem(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
 
     document: Mapped[AssetDocument | None] = relationship()
+
+
+class Opportunity(Base):
+    """One candidate application read as an industrial opportunity (reliability plan T27).
+
+    ``fields`` holds industrial_process, problem, current_solution, current_limits and
+    value, each ``{value, quote, source_ref, status: sourced|assumed, by, note}``: a
+    value whose quote is not found in a stored source is kept only as an ASSUMPTION
+    ("assumed — to verify", rule 4), never as a fact. ``requirement`` is the minimum
+    performance the application needs (metric, threshold, unit, direction) with the
+    same sourcing; the gap to demonstrated performance is computed from the dossier
+    each time, not stored. ``inventors_use`` is the quote showing the inventors' own
+    texts mention this use; without it the application is flagged as proposed beyond
+    the inventors'. ``by`` per field records Engine vs person (attribution)."""
+
+    __tablename__ = "opportunity"
+    __table_args__ = (Index("ix_opportunity_asset", "asset_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    asset_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("asset.id", ondelete="CASCADE"), nullable=False)
+    application: Mapped[str] = mapped_column(Text, nullable=False)
+    fields: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    requirement: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    inventors_use: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    model: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="active")  # active | rejected
+    rejected_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    rejected_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    updated_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

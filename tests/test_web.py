@@ -1220,3 +1220,42 @@ def test_technology_card_on_the_asset_page(client, session, monkeypatch):
     assert "previous%20card%20is%20unchanged" in r.headers["location"]
     session.expire_all()
     assert session.query(AssessmentItem).filter_by(status="active").count() == 2
+
+
+# -- opportunities with the requirement gap (T27) -----------------------------------
+def test_opportunities_tab(client, session, monkeypatch):
+    from forge.db.models import Opportunity
+    from forge.enrichment.dossier import read_document
+    from forge.web import adding
+
+    from .test_dossier import GOOD, FakeLLM as FactLLM, _doc
+    from .test_assessment import _asset
+    from .test_opportunity import BLADE, OppLLM, _profile
+
+    asset = _asset(session)
+    doc = _doc(session, asset)
+    read_document(session, doc, FactLLM(GOOD))
+    _profile(session, asset)
+    monkeypatch.setenv("FORGE_ROLE", "viewer")
+    page = client.get(f"/asset/{asset.id}").text
+    assert 'id="tab-opps"' in page and "Draft the opportunities" not in page
+    assert client.post(f"/asset/{asset.id}/flow/opportunities").status_code == 403
+
+    monkeypatch.setenv("FORGE_ROLE", "analyst")
+    monkeypatch.setenv("FORGE_USER", "ana")
+    monkeypatch.setattr(adding, "document_llm", lambda config_dir, gov: (OppLLM([BLADE]), ""))
+    r = client.post(f"/asset/{asset.id}/flow/opportunities", follow_redirects=False)
+    assert r.headers["location"].endswith("#opportunities") and "1%20application" in r.headers["location"]
+    page = client.get(f"/asset/{asset.id}").text
+    assert "assumed — to verify" in page and "inventors' application" in page and "Short by 0.2" in page
+    opp = session.query(Opportunity).one()
+    r = client.post(f"/asset/{asset.id}/flow/opportunity/{opp.id}/requirement", data={
+        "statement": "Operators need at most 1.5 nT/√Hz.", "metric": "sensitivity", "threshold": "1.5",
+        "unit": "nT/√Hz", "direction": "at_most", "interview": "Invented Wind Services, 3 Dec"},
+        follow_redirects=False)
+    assert "sourced" in r.headers["location"]
+    assert "Meets it" in client.get(f"/asset/{asset.id}").text
+    r = client.post(f"/asset/{asset.id}/flow/opportunity/{opp.id}/reject", data={"note": "no budget"},
+                    follow_redirects=False)
+    assert "not%20credible" in r.headers["location"]
+    assert "Marked not credible" in client.get(f"/asset/{asset.id}").text

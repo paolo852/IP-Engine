@@ -415,6 +415,7 @@
   <div role="tablist" aria-label="Details" class="tablist">
     <button type="button" role="tab" aria-selected="true" aria-controls="tab-companies" id="t-companies">Companies</button>
     <button type="button" role="tab" aria-selected="false" aria-controls="tab-dossier" id="t-dossier">Dossier{% if dossier.documents %} <span class="src">({{ dossier.documents | length }})</span>{% endif %}</button>
+    <button type="button" role="tab" aria-selected="false" aria-controls="tab-opps" id="t-opps">Opportunities{% if opps.rows %} <span class="src">({{ opps.rows | length }})</span>{% endif %}</button>
     <button type="button" role="tab" aria-selected="false" aria-controls="tab-why" id="t-why">Why dormant</button>
     <button type="button" role="tab" aria-selected="false" aria-controls="tab-sources" id="t-sources">Sources</button>
     <button type="button" role="tab" aria-selected="false" aria-controls="tab-history" id="t-history">History</button>
@@ -551,6 +552,60 @@
       </form>
     </details>
     {% endif %}
+  </div>
+  <div role="tabpanel" id="tab-opps" aria-labelledby="t-opps" hidden>
+    <div id="opportunities"></div>
+    {% macro srcd(v) %}{% if v.status == 'sourced' %}<span class="src">{% if v.quote %}“{{ v.quote }}” ← {% endif %}{{ v.source_label }}{% if v.source_ref == 'interview' %} (interview){% endif %} · {{ 'Engine' if v.by == 'engine' else v.by }}</span>{% else %}<span class="flag todo" title="{{ v.note }}">assumed — to verify</span> <span class="src">{{ 'Engine' if v.by == 'engine' else v.by }}{% if v.note %} · {{ v.note }}{% endif %}</span>{% endif %}{% endmacro %}
+    {% for o in opps.rows %}{% set r = o.row %}
+    <div style="border-bottom:1px solid var(--line);padding:0 0 12px;margin:0 0 12px">
+      <p style="margin:0 0 6px"><b>{{ r.application }}</b>
+        {% if o.inventors_use %}<span class="pill license" title="“{{ o.inventors_use.quote }}” ← {{ o.inventors_use.source_label }}">inventors' application</span>
+        {% else %}<span class="pill park" title="The inventors' texts do not mention this use">proposed beyond the inventors'</span>{% endif %}
+        {% if o.assumed %}<span class="src"> · {{ o.assumed }} item(s) assumed</span>{% endif %}</p>
+      {% for k, label in OPP_FIELDS.items() %}{% set v = o.fields.get(k) %}{% if v %}
+      <p style="margin:0 0 4px;font-size:13.5px"><span class="muted">{{ label }}:</span> {{ v.value }}<br>{{ srcd(v) }}</p>{% endif %}{% endfor %}
+      {% set q = o.requirement %}
+      <div class="cond {{ 'todo' if not q or q.status == 'assumed' else '' }}" style="margin:8px 0 6px">
+        <b>Minimum requirement:</b> {% if q %}{{ q.statement }} <span class="muted">({{ q.metric }} {{ DIRECTIONS.get(q.direction, '?') }} {{ '%g' % q.threshold if q.threshold is not none else '?' }} {{ q.unit }})</span><br>{{ srcd(q) }}{% else %}<span class="muted">not stated</span>{% endif %}
+        <br><b>Gap:</b> <span class="{{ 'no' if o.gap.status == 'short' else '' }}">{{ o.gap.text }}</span>{% if o.gap.statement %}<br><span class="src">← {{ o.gap.statement }}{% if o.gap.quote %} — “{{ o.gap.quote }}”{% endif %}</span>{% endif %}
+      </div>
+      {% if can_dossier %}
+      <details><summary style="cursor:pointer" class="src">Set the requirement yourself</summary>
+        <form method="post" action="/asset/{{ asset.id }}/flow/opportunity/{{ r.id }}/requirement" class="form" style="margin-top:6px">
+          <label>What is required, in one sentence<input type="text" name="statement" required></label>
+          <div class="grid2">
+            <label>Metric<input type="text" name="metric" required placeholder="e.g. sensitivity"></label>
+            <label>Direction<select name="direction">{% for k, v in DIRECTIONS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+            <label>Threshold<input type="text" name="threshold" required inputmode="decimal"></label>
+            <label>Unit<input type="text" name="unit"></label>
+          </div>
+          <p class="src" style="margin:6px 0">Source — a quote from a dossier document, or the interview it came from. Without either it is saved as an assumption to verify.</p>
+          <div class="grid2">
+            <label>Document<select name="document_id"><option value="">—</option>{% for d in opps.documents %}<option value="{{ d.id }}">{{ d.title }}</option>{% endfor %}</select></label>
+            <label>Interview (company, date)<input type="text" name="interview" placeholder="e.g. Aeolus, call of 3 Dec"></label>
+          </div>
+          <label>Quote — copied exactly from the document<textarea name="quote" rows="2"></textarea></label>
+          <button type="submit" class="btn-sm">Save the requirement</button>
+        </form>
+      </details>
+      <details><summary style="cursor:pointer" class="src">Not credible</summary>
+        <form method="post" action="/asset/{{ asset.id }}/flow/opportunity/{{ r.id }}/reject" class="form" style="margin-top:6px">
+          <label>Why<input type="text" name="note" required></label>
+          <button type="submit" class="btn-sm ghost">Mark not credible</button>
+        </form>
+      </details>
+      {% endif %}
+    </div>
+    {% else %}<p class="muted">No application read as an opportunity yet{% if not (profile and profile.candidate_applications) %} — the analysis has not proposed applications{% endif %}.</p>{% endfor %}
+    {% if opps.interview_requirements %}
+    <p class="src" style="margin:4px 0;font-weight:600">What adopters said they need (fit records, company-confirmed)</p>
+    {% for v in opps.interview_requirements %}<p style="margin:0 0 4px;font-size:13.5px">{{ v.company.name }}: {{ v.performance_required }} <span class="src">· interview {{ v.interview_date or v.recorded_at.date() }}</span></p>{% endfor %}
+    {% endif %}
+    {% if opps.rejected %}<p class="src" style="margin:8px 0 0">Marked not credible: {% for o in opps.rejected %}{{ o.row.application }} ({{ o.row.rejected_by }}: {{ o.row.rejected_note }}){% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+    {% if can_dossier and profile and profile.candidate_applications %}
+    <form method="post" action="/asset/{{ asset.id }}/flow/opportunities" style="margin-top:10px"><button type="submit" class="secondary" data-busy="Reading…">↻ {{ 'Redraft' if opps.rows else 'Draft' }} the opportunities</button></form>
+    {% endif %}
+    <p class="src" style="margin:8px 0 0">An item without a source is an assumption to verify in an interview, never a fact. The gap compares the requirement with the performance demonstrated in the dossier.</p>
   </div>
   <div role="tabpanel" id="tab-why" aria-labelledby="t-why" hidden>
     {% if screening %}<p style="margin:0 0 8px"><b>{{ barrier_labels.get(screening.inactivity_reason, screening.inactivity_reason.replace('_', ' ')) }}</b> — {{ 'confirmed by the TTO' if screening.reason_source == 'engine_confirmed' else 'set by the TTO' }} on {{ screening.checked_at.strftime('%-d %b %Y') }}</p>{% endif %}

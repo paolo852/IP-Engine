@@ -49,3 +49,9 @@ evidence_checks:
     label: Team and know-how holder
     any_of: [{fact: team}, {know_how_holder: true}]
     how: Ask who holds the know-how today and whether they are available.
+
+# Opportunities with the requirement gap (T27): how much text the model reads, and the
+# corpus of roadmaps/standards it may quote (only documents the S3 stream linked to the asset).
+opportunities:
+  max_chars: 40000
+  max_applications: 6

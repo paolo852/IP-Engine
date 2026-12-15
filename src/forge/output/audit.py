@@ -211,6 +211,28 @@ def audit_asset(session: Session, asset_id: uuid.UUID) -> AssetAudit | None:
             audit.violations.append(f"card line '{it.statement[:60]}' has a quote not found in "
                                     f"{it.source_ref} (rule 1)")
 
+    # 7. Opportunities (T27) — a SOURCED item's quote must be in its source; an item
+    #    without one must be labelled as an assumption (rule 4).
+    from ..db.models import Opportunity
+    from ..enrichment.opportunity import source_text
+
+    for o in session.execute(select(Opportunity).where(Opportunity.asset_id == asset.id,
+                                                       Opportunity.status == "active")).scalars():
+        items = dict(o.fields or {})
+        if o.requirement:
+            items["requirement"] = o.requirement
+        for name, v in items.items():
+            claim = f"opportunity {o.application[:40]} · {name}"
+            audit.traces.append(ClaimTrace("opportunity", claim, [v.get("source_ref") or "assumed"]))
+            if v.get("status") == "sourced":
+                ref = v.get("source_ref") or ""
+                if ref == "interview" or ref.startswith("roadmap:"):
+                    continue  # signed by the person / checked against the corpus at write time
+                if not v.get("quote") or _norm(v["quote"]) not in _norm(source_text(session, asset, ref)):
+                    audit.violations.append(f"{claim} is marked sourced but its quote is not in {ref} (rule 1)")
+            elif v.get("status") != "assumed":
+                audit.violations.append(f"{claim} is neither sourced nor labelled as an assumption (rule 4)")
+
     return audit
 
 

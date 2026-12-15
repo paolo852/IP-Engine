@@ -80,6 +80,9 @@ def asset_flow_context(session, asset, principal, can, cfgs: dict, *, today: dat
     from ..db.models import Company
     from ..diagnosis import diagnose_asset
     from ..enrichment.assessment import SECTIONS, build_card, load_assessment_config
+    from ..enrichment.opportunity import DIRECTIONS
+    from ..enrichment.opportunity import FIELDS as OPP_FIELDS
+    from ..enrichment.opportunity import opportunities_view
     from ..enrichment.dossier import CONFIDENTIALITY, DOC_KINDS, EVENT_TYPES, FACT_TYPES, dossier_view
     from ..fit import ADOPTER_ROLES, REQUIRED_FIELDS, fit_gate, latest_fits, missing_for_gate
     from ..matching import build_company_lists, get_need_hypotheses
@@ -255,6 +258,10 @@ def asset_flow_context(session, asset, principal, can, cfgs: dict, *, today: dat
         "card": build_card(session, asset, principal, can,
                            load_assessment_config(f"{cfgs['config_dir']}/assessment.yaml")),
         "SECTIONS": SECTIONS,
+        # Opportunities with the requirement gap (T27)
+        "opps": opportunities_view(session, asset, principal, can),
+        "OPP_FIELDS": OPP_FIELDS,
+        "DIRECTIONS": DIRECTIONS,
         "dossier_licences": ["public", "free", "synthetic"] if cfgs["gov"].mode == "development"
         else ["internal", "public", "free", "synthetic"],
     }
@@ -695,6 +702,79 @@ def register_flow_routes(app: FastAPI, *, session_factory, principal_fn, gov, cf
             session.commit()
             return "Line rejected — kept as rejected so the Engine's precision can be measured."
         return _run(asset_id, "dossier", fn, anchor="card")
+
+    # -- opportunities with the requirement gap (T27) ------------------------------------
+    def _s3_corpus() -> str | None:
+        from ..config import _read_yaml
+
+        try:
+            return (_read_yaml(f"{cfgs['config_dir']}/streams.yaml").get("s3_roadmaps") or {}).get("corpus_path")
+        except Exception:  # noqa: BLE001
+            return None
+
+    def _opp(session, asset, opp_id: str):
+        from ..db.models import Opportunity
+
+        try:
+            opp = session.get(Opportunity, uuid.UUID(opp_id))
+        except ValueError:
+            opp = None
+        if opp is None or opp.asset_id != asset.id:
+            raise ValueError("unknown application")
+        return opp
+
+    @app.post("/asset/{asset_id}/flow/opportunities")
+    def flow_opportunities(asset_id: str):
+        from ..enrichment.assessment import load_assessment_config
+        from ..enrichment.opportunity import run_opportunities
+        from .adding import document_llm
+
+        def fn(session, asset, principal):
+            llm, why = document_llm(cfgs["config_dir"], gov)
+            if llm is None:
+                raise ValueError(f"the Engine cannot draft opportunities: {why}. You can still set each "
+                                 "requirement by hand once the applications exist.")
+            cfg = load_assessment_config(f"{cfgs['config_dir']}/assessment.yaml").get("opportunities") or {}
+            try:
+                res = run_opportunities(session, asset, llm, cfg=cfg, corpus_path=_s3_corpus())
+            except ValueError:
+                raise
+            except Exception as exc:  # noqa: BLE001 - provider/network errors keep what was there
+                raise ValueError(f"the Engine could not draft them ({exc}); nothing was changed")
+            session.commit()
+            notes = f" {'; '.join(res.notes[:4])}." if res.notes else ""
+            return f"{len(res.kept)} application(s) read as opportunities.{notes}"
+        return _run(asset_id, "dossier", fn, anchor="opportunities")
+
+    @app.post("/asset/{asset_id}/flow/opportunity/{opp_id}/requirement")
+    def flow_opportunity_requirement(asset_id: str, opp_id: str, metric: str = Form(""),
+                                     threshold: str = Form(""), unit: str = Form(""),
+                                     direction: str = Form("at_least"), statement: str = Form(""),
+                                     document_id: str = Form(""), quote: str = Form(""),
+                                     interview: str = Form("")):
+        from ..enrichment.opportunity import set_requirement
+
+        def fn(session, asset, principal):
+            opp = _opp(session, asset, opp_id)
+            doc = _doc(session, asset, document_id, principal) if document_id else None
+            req = set_requirement(session, opp, metric=metric, threshold=threshold, unit=unit,
+                                  direction=direction, statement=statement, by=principal.name,
+                                  document=doc, quote=quote, interview=interview)
+            session.commit()
+            how = "sourced" if req["status"] == "sourced" else "saved as ASSUMED — to verify (no source given)"
+            return f"Requirement for {opp.application} {how}, signed by you."
+        return _run(asset_id, "dossier", fn, anchor="opportunities")
+
+    @app.post("/asset/{asset_id}/flow/opportunity/{opp_id}/reject")
+    def flow_opportunity_reject(asset_id: str, opp_id: str, note: str = Form("")):
+        from ..enrichment.opportunity import reject_opportunity
+
+        def fn(session, asset, principal):
+            opp = _opp(session, asset, opp_id)
+            reject_opportunity(session, opp, by=principal.name, note=note)
+            session.commit()
+            return f"{opp.application} marked not credible — the Engine will not redraft it."
+        return _run(asset_id, "dossier", fn, anchor="opportunities")
 
     # -- renewal ----------------------------------------------------------------
     @app.post("/asset/{asset_id}/flow/renewal")

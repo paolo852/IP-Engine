@@ -277,7 +277,13 @@ Reliability plan (docs/reliability-plan.md) — make each capability checkable a
   a test); performance only from dossier facts; missing evidence = config/assessment.yaml checklist on the
   record (incl. the inventor's TRL check, never estimated); lines rejectable; confidential sources hidden; audited.
 - **T27** Applications with the requirement gap (current solution, minimum performance, gap; unsourced
-  requirement = "assumed — to verify"); attribution Engine vs person.
+  requirement = "assumed — to verify"); attribution Engine vs person. Done: Opportunities tab; per application the
+  Engine drafts process, problem, current solution + limits, value and the minimum requirement (metric,
+  threshold, unit, direction); an item is "sourced" only if its quote is in the asset text, a dossier
+  document or an S3-linked roadmap, carries its numbers and speaks of it — else "assumed — to verify";
+  gap computed vs dossier performance every time; inventors' application vs beyond (quote from the
+  inventors' texts only); a person sets the requirement (document quote or interview) and rejects an
+  application — a redraft never overwrites either; company-confirmed fit-record requirements listed; audited.
 - **T28** Company discovery beyond the graph: CORDIS for-profit participants + neighbouring-patent
   applicants, each with a role and a linked reason; model-memory companies not accepted.
 - **T29** Dormancy diagnosis on ten causes (for/against evidence, confidence, surmountable, check).
