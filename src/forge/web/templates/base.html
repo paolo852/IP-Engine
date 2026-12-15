@@ -260,6 +260,7 @@
     <a class="item {{ 'on' if nav == 'board' else '' }}" href="/board">Pipeline board</a>
     <a class="item {{ 'on' if nav == 'renewals' else '' }}" href="/renewals">Renewals {% if nc.get('renewals') %}<span class="count warn">{{ nc['renewals'] }}</span>{% endif %}</a>
     <a class="item {{ 'on' if nav == 'workspace' else '' }}" href="/workspace">Matching Workspace {% if nc.get('triage') %}<span class="count">{{ nc['triage'] }}</span>{% endif %}</a>
+    <a class="item {{ 'on' if nav == 'priorities' else '' }}" href="/priorities">Shortlist</a>
     <a class="item {{ 'on' if nav == 'diagnosis' else '' }}" href="/diagnosis">Why dormant?</a>
     <div class="grp">Add</div>
     <a class="item {{ 'on' if nav == 'new' else '' }}" href="/new">+ Add asset</a>

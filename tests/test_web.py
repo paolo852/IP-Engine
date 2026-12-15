@@ -1315,3 +1315,16 @@ def test_why_dormant_tab_and_portfolio_show_the_ten_causes(client, seeded, monke
     assert "TTO screening names this as the reason (visibility)" in why and "named by the TTO" in why
     pf = client.get("/diagnosis").text
     assert "Ten causes across" in pf and "Leading cause" in pf and "Information gap" in pf
+
+
+def test_priority_card_and_shortlist_with_capacity_line(client, seeded):
+    enz = _asset(seeded, "Enzymatic")
+    page = client.get(f"/asset/{enz.id}").text
+    card = page.split('id="priority"')[1].split('id="card"')[0]
+    assert "Engine's recommendation (the committee decides)" in card and "Factors and weights" in card
+    assert any(lbl in card for lbl in ("Advance", "Investigate", "Park", "Release candidate"))
+    assert ">Shortlist</a>" in page  # sidebar
+    sl = client.get("/priorities?capacity=2").text
+    assert 'id="shortlist"' in sl and "Capacity line" in sl and "first out:" in sl
+    assert client.get("/priorities?capacity=0").status_code == 200
+    assert "Capacity line" not in client.get("/priorities?capacity=500").text

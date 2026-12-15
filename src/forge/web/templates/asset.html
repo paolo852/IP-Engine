@@ -377,6 +377,29 @@
 </div>
 
 
+<!-- Engine's priority (T30) -------------------------------------------------->
+{% if stage not in ('execute', 'done', 'released') %}
+<div class="card" id="priority" style="margin:0 0 14px">
+  <p style="margin:0 0 4px"><span class="src">Engine's recommendation (the committee decides)</span><br>
+    <b style="font-size:16px">{{ priority.label }}</b>
+    {% if priority.score is not none %}<span class="src">· priority {{ '%.2f' % priority.score }}</span>{% endif %}
+    <span class="src">· {{ '%d' % (priority.coverage * 100) }}% of the factors known</span></p>
+  <p style="margin:0 0 6px;font-size:13.5px">{{ priority.reason }}</p>
+  {% if priority.decisive %}<p style="margin:0 0 6px;font-size:13.5px"><b>Most decisive missing piece:</b> {{ priority.decisive.label.lower() }} — {{ priority.decisive.check }} <span class="src">({{ priority.decisive.why }})</span></p>{% endif %}
+  <details><summary class="src" style="cursor:pointer">Factors and weights</summary>
+    <table style="margin-top:6px;font-size:13px">
+      <thead><tr><th>Factor</th><th>Weight</th><th>Value</th><th>From</th></tr></thead>
+      <tbody>{% for f in priority.factors %}
+        <tr><td>{{ f.label }}</td><td class="src">{{ '%.2f' % priority_weights[f.name] }}</td>
+          <td>{% if not f.applicable %}<span class="src">n/a</span>{% elif f.value is none %}<span class="muted">unknown</span>{% else %}<b>{{ '%.2f' % f.value }}</b>{% endif %}</td>
+          <td class="src">{{ f.basis }}{% if f.by not in ('engine', 'record') %} · {{ f.by }}{% endif %}</td></tr>
+      {% endfor %}</tbody>
+    </table>
+    <p class="src" style="margin:4px 0 0">Unknown factors are left out of the priority, never guessed; they lower the share known. Weights and thresholds: config/priority.yaml. <a href="/priorities">Portfolio shortlist</a></p>
+  </details>
+</div>
+{% endif %}
+
 <!-- technology assessment card (T26) ------------------------------------------>
 <div class="card" id="card" style="margin:0">
   <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap">

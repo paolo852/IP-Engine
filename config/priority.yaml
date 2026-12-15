@@ -1,0 +1,59 @@
+# Prioritisation that tells assets apart (reliability plan T30) — CONFIG, not code (rules 2, 3).
+#
+# Each asset gets eight asset-level factors on [0, 1], each with the record it comes from.
+# A factor with no record is UNKNOWN: it is left out of the score (never guessed as 0 or
+# 0.5) and lowers the coverage. priority = sum(weight * value) / sum(weight of known factors).
+# The recommendation follows fixed rules below; it is the Engine's proposal — the committee
+# decides (Humans decide). Weights must sum to 1.0.
+weights:
+  performance_gap: 0.15     # T27: the best application's sourced requirement vs demonstrated performance
+  prototype: 0.10           # T25 dossier + the inventor's own TRL check: tested outside the lab?
+  rights_clarity: 0.15      # the TTO's screening of rights + encumbrances
+  residual_life: 0.10       # years of protection left (patents)
+  team: 0.10                # the know-how holder named and available
+  surmountability: 0.10     # T29: are the indicated causes surmountable or structural?
+  companies: 0.20           # number and quality of sourced companies (fit records > graph ties > public sources)
+  market_signals: 0.10      # the existing market_pull dimension of the ventureability score
+
+values:
+  performance_gap: {meets: 1.0, short: 0.3}          # only SOURCED requirements count; assumed ones are context
+  prototype: {outside_lab: 1.0, prototype: 0.6, simulation_only: 0.2}
+  rights_clarity: {clear: 1.0, restricted: 0.3, co_ownership_unresolved: 0.2, encumbered: 0.4}
+  team: {named: 1.0, engagement_barrier: 0.2, engaged: 0.8}
+  surmountability: {nothing_indicated: 1.0, surmountable_only: 0.7, structural: 0.2}
+  residual_life_full_years: 15        # this many years left (or more) = 1.0; linear below
+  companies:                          # points per distinct company; reference points = 1.0
+    confirmed_need: 3                 #   company-confirmed fit record (need confirmed)
+    graph_tie: 1.5                    #   hypothesis on a company the university already knows
+    public_source: 1                  #   hypothesis or discovery candidate from a public source
+    reference: 6
+
+recommendation:
+  min_coverage: 0.5           # below it: Investigate (too much is unknown to rank)
+  advance_at: 0.65            # priority at or above, with coverage and no structural blocker
+  park_below: 0.40            # priority below, with coverage
+  release_below: 0.25         # priority below, with coverage, and no company confirmed a need
+  release_if_residual_below: 0.15   # residual life factor below this and no confirmed need -> release candidate
+  tie_margin: 0.03            # two priorities closer than this are "too close to call"
+
+labels:
+  advance: Advance
+  investigate: Investigate
+  park: Park
+  release: Release candidate
+
+# What to ask to fill each factor (the "single most decisive missing piece").
+checks:
+  performance_gap: Get the minimum requirement of the best application from a company or a document, and a test result for the same metric.
+  prototype: Ask the inventor whether a prototype exists and where it was tested (add the test report to the dossier).
+  rights_clarity: The TTO checks owners, co-owner agreement and existing licences at screening.
+  residual_life: Record the filing or priority date.
+  team: Ask who holds the know-how today and whether they are available.
+  surmountability: Settle the open causes on the Why dormant tab.
+  companies: Build the company lists and run discovery beyond the network; interview the first companies.
+  market_signals: Run the cross-referencing (score) so market pull is measured.
+
+# Portfolio shortlist
+default_capacity: 5
+# stages not offered for the shortlist (already in a sprint, closed or released)
+exclude_stages: [execute, done, released]

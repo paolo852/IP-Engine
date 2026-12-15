@@ -91,6 +91,16 @@ def snapshot_diagnosis(
         from .causes import causes_for
 
         findings.update(causes_for(session, asset, diagnosis, causes_cfg).statuses())
+        # T30: the Engine's recommendation at that moment, for rank metrics against outcomes (T32)
+        ppath = os.path.join(os.environ.get("FORGE_CONFIG_DIR", "config"), "priority.yaml")
+        if os.path.exists(ppath):
+            from .priority import load_priority_config, priority_for
+
+            p = priority_for(session, asset, diagnosis_cfgs=cfgs, causes_cfg=causes_cfg,
+                             cfg=load_priority_config(ppath))
+            findings["priority:recommendation"] = p.recommendation
+            findings["priority:score"] = "" if p.score is None else f"{p.score:.3f}"
+            findings["priority:coverage"] = f"{p.coverage:.3f}"
     return save_snapshot(session, asset.id, findings, trigger=trigger)
 
 

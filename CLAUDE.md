@@ -298,7 +298,13 @@ Reliability plan (docs/reliability-plan.md) — make each capability checkable a
   "unknown" counted into the information gap; "Why dormant" tab, screening may name a cause, /diagnosis tally;
   causes frozen in diagnosis snapshots as cause:<id> for T32.
 - **T30** Prioritisation that tells assets apart: Advance / Investigate / Park / Release candidate,
-  asset-level factors, capacity-constrained shortlist with reasons.
+  asset-level factors, capacity-constrained shortlist with reasons. Done: src/forge/priority.py +
+  config/priority.yaml; eight factors on [0,1] each naming its record (sourced performance gap, prototype /
+  field test, TTO rights, residual life, know-how holder, T29 surmountability, sourced companies weighted
+  confirmed > graph tie > public, market_pull); weighted mean over KNOWN factors only + coverage; fixed rules
+  (low coverage → Investigate, structural cause blocks Advance, little life + no confirmed need → Release);
+  the most decisive missing piece = the unknown factor that could flip it; priority card on the asset page;
+  /priorities shortlist with a capacity line, first-out reason and "too close to call"; frozen in snapshots.
 - **T31** Evaluation mode "as of" a date across all sources + leak tests + run manifest + Asset
   Assessment Report (A–E).
 - **T32** Usefulness measured in ordinary use (attribution, fit-gate conversion, diagnosis accuracy,

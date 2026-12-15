@@ -168,6 +168,28 @@ def create_app(
             },
         )
 
+    @app.get("/priorities", response_class=HTMLResponse)
+    def priorities(request: Request, capacity: int | None = None) -> HTMLResponse:
+        """Portfolio shortlist (T30): given capacity N, these N — and why the next one is out."""
+        from ..causes import load_causes_config
+        from ..priority import load_priority_config, portfolio_priorities
+
+        principal = _principal()
+        pcfg = load_priority_config(f"{config_dir}/priority.yaml")
+        cap = capacity if capacity is not None else int(pcfg.get("default_capacity", 5))
+        cap = max(0, min(cap, 500))
+        session = session_factory()
+        try:
+            sl = portfolio_priorities(session, diagnosis_cfgs=diagnosis_cfgs,
+                                      causes_cfg=load_causes_config(f"{config_dir}/causes.yaml"),
+                                      cfg=pcfg, capacity=cap)
+            return _TEMPLATES.TemplateResponse(
+                request, "priorities.html",
+                {"sl": sl, "cfg": pcfg, "principal": principal, "mode": gov.mode, "nav": "priorities"},
+            )
+        finally:
+            session.close()
+
     @app.get("/diagnosis", response_class=HTMLResponse)
     def diagnosis_portfolio(request: Request) -> HTMLResponse:
         """Portfolio macro-analysis: which barriers keep the IP dormant (read-only)."""

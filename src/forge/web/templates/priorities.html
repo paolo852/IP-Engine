@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Shortlist — FORGE{% endblock %}
+{% block content %}
+<p class="back"><a href="/portfolio">&larr; Portfolio</a></p>
+<h2 style="font-size:19px;margin:0 0 2px">Shortlist</h2>
+<p class="muted" style="margin:0 0 14px">
+  Given the capacity of the team, which assets to work on now — and why each one is in and the next one is out.
+  The Engine proposes <b>Advance / Investigate / Park / Release candidate</b> from eight asset-level factors
+  (config/priority.yaml); unknown factors are not guessed. The committee decides.
+</p>
+<form method="get" action="/priorities" class="card" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+  <label for="cap" style="margin:0">Capacity</label>
+  <input id="cap" type="number" name="capacity" min="0" max="500" value="{{ sl.capacity }}" style="width:80px">
+  <span class="src">assets the team can work on this cycle</span>
+  <button type="submit" class="btn-sm">Update</button>
+  <span class="src">{{ sl.rows | length }} asset(s) ranked{% if sl.excluded %} · {{ sl.excluded }} in a sprint, done or released not shown{% endif %}</span>
+</form>
+{% if not sl.rows %}
+  <div class="card empty">No asset to rank.</div>
+{% else %}
+<div class="card" id="shortlist">
+  <table>
+    <thead><tr><th>#</th><th>Asset</th><th>Recommendation</th><th>Priority</th><th>Known</th><th>Why</th><th>Most decisive missing piece</th></tr></thead>
+    <tbody>
+    {% for p in sl.rows %}
+      {% if loop.index0 == sl.capacity and sl.capacity > 0 %}
+      <tr class="cut"><td colspan="7" style="border-top:2px dashed var(--line);padding:8px 6px">
+        <b>Capacity line</b> — first out: {{ sl.first_out_why }}</td></tr>
+      {% endif %}
+      <tr {% if loop.index0 >= sl.capacity %}style="opacity:.7"{% endif %}>
+        <td class="src">{{ loop.index }}</td>
+        <td><a href="/asset/{{ p.asset_id }}#priority">{{ p.title }}</a><div class="src">{{ (p.stage or '').replace('_', ' ') }}</div></td>
+        <td><span class="pill {{ {'advance': 'sprint', 'investigate': 'watch', 'park': 'park', 'release': 'park'}[p.recommendation] }}">{{ p.label }}</span></td>
+        <td class="score">{{ '%.2f' % p.score if p.score is not none else '—' }}</td>
+        <td class="src">{{ '%d' % (p.coverage * 100) }}%</td>
+        <td style="font-size:13px">{{ p.reason }}{% for n in p.notes %}<div class="src">⚖ {{ n }}</div>{% endfor %}</td>
+        <td style="font-size:13px">{% if p.decisive %}<b>{{ p.decisive.label }}</b>{% if p.decisive.flips %} <span class="src">· could change it</span>{% endif %}<div class="src">{{ p.decisive.check }}</div>{% else %}<span class="muted">nothing missing</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% endblock %}

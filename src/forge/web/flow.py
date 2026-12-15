@@ -121,12 +121,20 @@ def asset_flow_context(session, asset, principal, can, cfgs: dict, *, today: dat
     renewals = list(session.query(RenewalDecision).filter_by(asset_id=asset.id)
                     .order_by(RenewalDecision.due_on.desc()))
     diagnosis = diagnose_asset(session, asset, **cfgs["diagnosis"])
-    from ..causes import causes_for, load_causes_config
+    from ..causes import load_causes_config
     from ..enrichment.dossier import may_see as _may_see
 
     causes_cfg = load_causes_config(f"{cfgs['config_dir']}/causes.yaml")
-    causes = causes_for(session, asset, diagnosis, causes_cfg,
-                        may_see=lambda d: _may_see(d, principal, can))
+    from ..causes import diagnose_causes, gather as gather_causes
+    from ..priority import gather as gather_priority, load_priority_config, prioritise
+
+    cause_inputs = gather_causes(session, asset, diagnosis, may_see=lambda d: _may_see(d, principal, can))
+    causes = diagnose_causes(cause_inputs, causes_cfg)
+    priority_cfg = load_priority_config(f"{cfgs['config_dir']}/priority.yaml")
+    priority = prioritise(
+        gather_priority(session, asset, diagnosis, causes, cause_inputs,
+                        patent_term_years=cfgs["diagnosis"]["cfg"].patent_term_years, today=today),
+        priority_cfg, outside_lab_words=causes_cfg.get("outside_lab_words", []))
     specs = load_sprints_config(f"{cfgs['config_dir']}/sprints.yaml")
     sprint = current_sprint(session, asset.id)
     hyp_companies = []
@@ -204,6 +212,8 @@ def asset_flow_context(session, asset, principal, can, cfgs: dict, *, today: dat
         "screening": latest_screening(session, asset.id),
         "diagnosis": diagnosis,
         "causes": causes,
+        "priority": priority,
+        "priority_weights": priority_cfg["weights"],
         "cause_labels": {k: v["label"] for k, v in causes_cfg["causes"].items() if k != "information_gap"},
         "routing": compute_routing(session, asset.id, trl_cfg=cfgs["trl"]),
         "lists": lists,
