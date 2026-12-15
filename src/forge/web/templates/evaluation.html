@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Evaluation as of {{ run.as_of.isoformat() }} — FORGE{% endblock %}
+{% block content %}
+<p class="back"><a href="/asset/{{ asset.id }}#priority">&larr; {{ asset.title }}</a></p>
+<h2 style="font-size:19px;margin:0 0 2px">Evaluation as of {{ run.as_of.isoformat() }}</h2>
+<p class="muted" style="margin:0 0 14px">What the Engine would have said on that day, with only what was dated on or before it.
+  Run {{ run.created_at.strftime('%-d %b %Y') }} by {{ run.created_by }} · leak check <b>{{ run.leak_check }}</b> ·
+  <a href="/asset/{{ asset.id }}/evaluation/{{ run.id }}.json">download manifest + ledger (JSON)</a></p>
+
+{% set r = run.result %}
+<div class="card" id="result">
+  <p style="margin:0 0 4px"><span class="src">Engine's recommendation then</span><br><b style="font-size:16px">{{ r.label }}</b>
+    {% if r.score is not none %}<span class="src">· priority {{ '%.2f' % r.score }}</span>{% endif %}
+    <span class="src">· {{ '%d' % (r.coverage * 100) }}% of the factors known</span></p>
+  <p style="margin:0 0 6px;font-size:13.5px">{{ r.reason }}</p>
+  {% if r.decisive %}<p style="margin:0 0 6px;font-size:13.5px"><b>Most decisive missing piece then:</b> {{ r.decisive.label.lower() }} — {{ r.decisive.check }}</p>{% endif %}
+  <table style="font-size:13px">
+    <thead><tr><th>Factor</th><th>Value</th><th>From</th></tr></thead>
+    <tbody>{% for f in r.factors %}<tr><td>{{ f.label }}</td>
+      <td>{% if not f.applicable %}<span class="src">n/a</span>{% elif f.value is none %}<span class="muted">unknown</span>{% else %}<b>{{ '%.2f' % f.value }}</b>{% endif %}</td>
+      <td class="src">{{ f.basis }}</td></tr>{% endfor %}</tbody>
+  </table>
+  <p class="src" style="margin:8px 0 2px">Causes then</p>
+  <p style="margin:0;font-size:13px">{% for c in r.causes %}<span style="white-space:nowrap">{{ c.label }}: <b>{{ c.status.replace('_', ' ') }}</b>{% if c.status != 'unknown' %} ({{ c.confidence }}){% endif %}</span>{% if not loop.last %} · {% endif %}{% endfor %}</p>
+</div>
+
+{% set m = run.manifest %}
+<div class="card" id="manifest">
+  <h2>Run manifest</h2>
+  <p style="margin:0 0 6px;font-size:13.5px">{{ m.rule }}.</p>
+  <p class="flag todo" style="margin:0 0 8px;font-size:13px">{{ m.contamination_risk }}</p>
+  <table style="font-size:13px">
+    <tr><th style="width:200px">Engine version</th><td>{{ m.engine_version }} · run on {{ m.run_on }}</td></tr>
+    <tr><th>Sources</th><td>{% for k, c in m.sources.items() %}{{ k.replace('_', ' ') }} {{ c.admitted }} in / {{ c.left_out }} out{% if not loop.last %} · {% endif %}{% endfor %}</td></tr>
+    <tr><th>Prompt versions</th><td class="src">{% for k, v in m.prompt_versions.items() %}{{ k }} {{ v }}{% if not loop.last %} · {% endif %}{% endfor %}</td></tr>
+    <tr><th>Config (sha-256)</th><td class="src">{% for k, v in m.config_sha256.items() %}{{ k }} {{ v }}{% if not loop.last %} · {% endif %}{% endfor %}</td></tr>
+  </table>
+</div>
+
+<div class="card" id="ledger">
+  <h2>What the Engine knew — and what it was not shown</h2>
+  <table style="font-size:13px">
+    <thead><tr><th>Input</th><th>Kind</th><th>Date</th><th></th><th>Why</th></tr></thead>
+    <tbody>{% for i in run.ledger | sort(attribute='included', reverse=true) %}
+      <tr><td>{{ i.label }}</td><td class="src">{{ i.kind.replace('_', ' ') }}</td><td class="src">{{ i.date or '—' }}</td>
+        <td>{% if i.included %}<span class="pill sprint">admitted</span>{% else %}<span class="pill park">left out</span>{% endif %}</td>
+        <td class="src">{{ i.reason }}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+</div>
+{% endblock %}

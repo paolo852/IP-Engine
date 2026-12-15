@@ -1328,3 +1328,23 @@ def test_priority_card_and_shortlist_with_capacity_line(client, seeded):
     assert 'id="shortlist"' in sl and "Capacity line" in sl and "first out:" in sl
     assert client.get("/priorities?capacity=0").status_code == 200
     assert "Capacity line" not in client.get("/priorities?capacity=500").text
+
+
+def test_evaluate_as_of_from_the_asset_page(client, seeded, monkeypatch):
+    enz = _asset(seeded, "Enzymatic")
+    page = client.get(f"/asset/{enz.id}").text
+    assert 'id="evaluate"' in page and f'action="/asset/{enz.id}/flow/evaluate"' in page
+    r = client.post(f"/asset/{enz.id}/flow/evaluate", data={"as_of": "2022-06-30"})
+    assert r.url.path.startswith(f"/asset/{enz.id}/evaluation/")
+    assert "Evaluation as of 2022-06-30" in r.text and "leak check <b>passed</b>" in r.text
+    assert "What the Engine knew" in r.text and "left out" in r.text
+    j = client.get(r.url.path + ".json")
+    assert j.status_code == 200 and j.json()["manifest"]["as_of"] == "2022-06-30"
+    assert "As of 2022-06-30" in client.get(f"/asset/{enz.id}").text  # listed on the asset page
+    bad = client.post(f"/asset/{enz.id}/flow/evaluate", data={"as_of": "2999-01-01"})
+    assert "must be in the past" in bad.text
+    monkeypatch.setenv("FORGE_ROLE", "viewer")
+    assert client.post(f"/asset/{enz.id}/flow/evaluate", data={"as_of": "2022-06-30"},
+                       follow_redirects=False).status_code == 403
+    assert client.get(r.url.path).status_code == 200  # a viewer may read a run
+    assert client.get(f"/asset/{enz.id}/evaluation/{__import__('uuid').uuid4()}").status_code == 404

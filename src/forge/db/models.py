@@ -1373,3 +1373,26 @@ class CompanyCandidate(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
 
     company: Mapped[Company | None] = relationship()
+
+
+class EvaluationRun(Base):
+    """An assessment replayed "as of" a past date (reliability plan T31).
+
+    Every input is admitted only if it is dated on or before ``as_of``; the ledger
+    lists what was admitted and what was left out, with the reason, and the result was
+    checked for leaks before it was stored. The manifest freezes what produced it
+    (engine version, config hashes, models and prompt versions behind the admitted
+    inputs, source counts) so the run can be audited and repeated."""
+
+    __tablename__ = "evaluation_run"
+    __table_args__ = (Index("ix_evaluation_run_asset", "asset_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    asset_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("asset.id", ondelete="CASCADE"), nullable=False)
+    as_of: Mapped[date] = mapped_column(Date, nullable=False)
+    result: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    ledger: Mapped[list] = mapped_column(JSONB, nullable=False)
+    manifest: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    leak_check: Mapped[str] = mapped_column(String(16), nullable=False)  # passed
+    created_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)

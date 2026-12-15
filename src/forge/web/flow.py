@@ -10,8 +10,8 @@ import uuid
 from datetime import date, timedelta
 from urllib.parse import quote
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import RedirectResponse
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from ..governance import AuthorizationError, authorize
 
@@ -213,6 +213,8 @@ def asset_flow_context(session, asset, principal, can, cfgs: dict, *, today: dat
         "diagnosis": diagnosis,
         "causes": causes,
         "priority": priority,
+        "timedelta_1": timedelta(days=1),
+        "evaluation_runs": __import__("forge.evaluation", fromlist=["runs_for"]).runs_for(session, asset.id)[:5],
         "priority_weights": priority_cfg["weights"],
         "cause_labels": {k: v["label"] for k, v in causes_cfg["causes"].items() if k != "information_gap"},
         "routing": compute_routing(session, asset.id, trl_cfg=cfgs["trl"]),
@@ -321,7 +323,7 @@ def discovery_sources(config_dir: str):
     return index, client, {"academic_markers": academic, "corporate_markers": corporate}
 
 
-def register_flow_routes(app: FastAPI, *, session_factory, principal_fn, gov, cfgs: dict) -> None:
+def register_flow_routes(app: FastAPI, *, session_factory, principal_fn, gov, cfgs: dict, templates=None) -> None:
     """POST /asset/{id}/flow/<action> — one route per step action."""
     from ..repository import get_asset
 
@@ -841,6 +843,69 @@ def register_flow_routes(app: FastAPI, *, session_factory, principal_fn, gov, cf
         if cand is None or cand.asset_id != asset.id:
             raise ValueError("unknown company")
         return cand
+
+    @app.post("/asset/{asset_id}/flow/evaluate")
+    def flow_evaluate(asset_id: str, as_of: str = Form(...)):
+        """Replay the assessment as of a past date (T31): admitted inputs only, leak-checked, stored."""
+        from ..causes import load_causes_config
+        from ..evaluation import evaluate
+        from ..priority import load_priority_config
+
+        created = {}
+
+        def fn(session, asset, principal):
+            try:
+                cut = date.fromisoformat(as_of)
+            except ValueError:
+                raise ValueError("give the cut-off as a date (YYYY-MM-DD)")
+            run = evaluate(session, asset, as_of=cut, diagnosis_cfgs=cfgs["diagnosis"],
+                           causes_cfg=load_causes_config(f"{cfgs['config_dir']}/causes.yaml"),
+                           priority_cfg=load_priority_config(f"{cfgs['config_dir']}/priority.yaml"),
+                           config_dir=cfgs["config_dir"], by=principal.name)
+            session.commit()
+            created["id"] = run.id
+            return f"evaluated as of {cut.isoformat()}"
+
+        resp = _run(asset_id, "validate", fn, anchor="priority")
+        if created:
+            return RedirectResponse(url=f"/asset/{asset_id}/evaluation/{created['id']}", status_code=303)
+        return resp
+
+    def _evaluation(asset_id: str, run_id: str):
+        from ..db.models import EvaluationRun
+
+        principal = principal_fn()
+        try:
+            authorize(principal, "view", gov)
+        except AuthorizationError as exc:
+            raise HTTPException(status_code=403, detail=str(exc))
+        session = session_factory()
+        try:
+            try:
+                run = session.get(EvaluationRun, uuid.UUID(run_id))
+            except ValueError:
+                run = None
+            if run is None or str(run.asset_id) != asset_id:
+                raise HTTPException(status_code=404, detail="evaluation run not found")
+            asset = get_asset(session, run.asset_id)
+            session.expunge_all()
+            return principal, asset, run
+        finally:
+            session.close()
+
+    @app.get("/asset/{asset_id}/evaluation/{run_id}.json")
+    def evaluation_json(asset_id: str, run_id: str):
+        from ..evaluation import manifest_json
+
+        _, _, run = _evaluation(asset_id, run_id)
+        return Response(manifest_json(run), media_type="application/json", headers={
+            "Content-Disposition": f'attachment; filename="forge-evaluation-{run.as_of.isoformat()}-{run_id[:8]}.json"'})
+
+    @app.get("/asset/{asset_id}/evaluation/{run_id}", response_class=HTMLResponse)
+    def evaluation_page(request: Request, asset_id: str, run_id: str):
+        principal, asset, run = _evaluation(asset_id, run_id)
+        return templates.TemplateResponse(request, "evaluation.html", {
+            "asset": asset, "run": run, "principal": principal, "mode": gov.mode, "nav": "portfolio"})
 
     @app.post("/asset/{asset_id}/flow/discover")
     def flow_discover(asset_id: str):

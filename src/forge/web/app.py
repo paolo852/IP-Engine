@@ -108,7 +108,7 @@ def create_app(
     from .flow import asset_flow_context, register_flow_routes
 
     register_flow_routes(app, session_factory=session_factory, principal_fn=_principal,
-                         gov=gov, cfgs=flow_cfgs)
+                         gov=gov, cfgs=flow_cfgs, templates=_TEMPLATES)
     from .workspace import register_workspace_routes
 
     register_workspace_routes(app, session_factory=session_factory, principal_fn=_principal, gov=gov,

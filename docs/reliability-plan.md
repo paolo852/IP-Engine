@@ -78,6 +78,10 @@ signals; transparent, config weights (rule 2). Portfolio view: "given capacity N
 N, and why each one is in and the next one is out".
 
 ### T31 — Evaluation mode ("as of" a date) and the assessment report
+Split: **T31a** (done) = the admission rule over stored inputs, the ledger, the leak check and
+the run manifest; **T31b** = the report export, date-filtered re-queries of the streams and the
+contamination probe. Stored stream evidence retrieved after the cut-off is left out in T31a, so
+market signals are usually "unknown" in a past run until T31b re-queries the streams by date.
 - Every source filtered to the date: forward citations and neighbouring patents by
   date, CORDIS projects by start date (adding the H2020/FP7 exports), graph ties by
   their dates, dossier documents by their date, S3 corpus by publication date.

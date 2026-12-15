@@ -301,6 +301,48 @@ def _diagnosis_configs():
     )
 
 
+def cmd_evaluate(args, session: Session) -> int:
+    """Replay an asset's assessment as of a past date (T31): admitted inputs only, leak-checked."""
+    import datetime as _dt
+    import os as _os
+
+    from .causes import load_causes_config
+    from .evaluation import EvaluationError, evaluate, manifest_json
+    from .priority import load_priority_config
+    from .repository import get_asset
+
+    try:
+        as_of = _dt.date.fromisoformat(args.as_of)
+        asset = get_asset(session, uuid.UUID(args.asset_id))
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    if asset is None:
+        print("error: asset not found", file=sys.stderr)
+        return 1
+    try:
+        run = evaluate(session, asset, as_of=as_of, diagnosis_cfgs=_diagnosis_configs(),
+                       causes_cfg=load_causes_config("config/causes.yaml"),
+                       priority_cfg=load_priority_config("config/priority.yaml"),
+                       by=_os.environ.get("FORGE_USER", "cli"))
+    except EvaluationError as exc:  # LeakError included: nothing is stored
+        session.rollback()
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    session.commit()
+    if args.json:
+        print(manifest_json(run))
+        return 0
+    r = run.result
+    left = sum(1 for i in run.ledger if not i["included"])
+    print(f"{asset.title} — as of {as_of.isoformat()}: {r['label']}"
+          + (f" (priority {r['score']:.2f}, {r['coverage']:.0%} known)" if r["score"] is not None else ""))
+    print(f"  {r['reason']}")
+    print(f"  inputs admitted: {len(run.ledger) - left}, left out: {left} · leak check {run.leak_check} · run {run.id}")
+    print(f"  {run.manifest['contamination_risk']}")
+    return 0
+
+
 def cmd_diagnose(args, session: Session) -> int:
     from .diagnosis import Finding, diagnose_asset, portfolio_diagnosis
     from .repository import get_asset
@@ -707,6 +749,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--by", default="analyst")
     p.add_argument("--note", default=None)
     p.set_defaults(func=cmd_validate_need)
+
+    p = sub.add_parser("evaluate", help="replay an asset's assessment as of a past date (leak-checked)")
+    p.add_argument("asset_id")
+    p.add_argument("--as-of", required=True, help="cut-off date YYYY-MM-DD")
+    p.add_argument("--json", action="store_true", help="print the manifest, result and ledger as JSON")
+    p.set_defaults(func=cmd_evaluate)
 
     p = sub.add_parser("diagnose", help="why is an asset dormant? (omit id for the portfolio view)")
     p.add_argument("asset_id", nargs="?", default=None)

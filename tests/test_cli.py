@@ -243,3 +243,14 @@ def test_rbac_allows_permitted_command(session, capsys, monkeypatch):
     monkeypatch.setenv("FORGE_ROLE", "viewer")  # viewer may view
     assert main(["assets"]) == 0
     assert "photonic" in capsys.readouterr().out.lower()
+
+
+def test_evaluate_as_of_a_date(session, capsys):
+    asset = save_asset(session, synthetic_patent_bundle())
+    assert main(["evaluate", str(asset.id), "--as-of", "2020-01-01"]) == 0
+    out = capsys.readouterr().out
+    assert "as of 2020-01-01" in out and "leak check passed" in out
+    assert main(["evaluate", str(asset.id), "--as-of", "2020-01-01", "--json"]) == 0
+    assert '"ledger"' in capsys.readouterr().out
+    assert main(["evaluate", str(asset.id), "--as-of", "2999-01-01"]) == 1  # the future is refused
+    assert main(["evaluate", str(asset.id), "--as-of", "not-a-date"]) == 2

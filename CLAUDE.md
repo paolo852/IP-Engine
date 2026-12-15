@@ -306,7 +306,16 @@ Reliability plan (docs/reliability-plan.md) — make each capability checkable a
   the most decisive missing piece = the unknown factor that could flip it; priority card on the asset page;
   /priorities shortlist with a capacity line, first-out reason and "too close to call"; frozen in snapshots.
 - **T31** Evaluation mode "as of" a date across all sources + leak tests + run manifest + Asset
-  Assessment Report (A–E).
+  Assessment Report (A–E). Split in two. **T31a done**: src/forge/evaluation.py (`forge evaluate`, "Evaluate as of"
+  on the priority card, /asset/{id}/evaluation/{run} + JSON); one rule — an input is admitted only if dated on or
+  before the cut-off (documents/facts by their date, interviews by interview date, graph ties by start date,
+  public companies by their project/patent date, stream evidence by content date or retrieval, scores by when
+  computed); undated inputs, current-status fields and later verdicts left out; ledger of every admission and
+  exclusion; leak check (admitted dates + any later date/year in the result text) — a leaking run is never stored;
+  manifest (engine version, config hashes, prompt versions, models behind admitted inputs = contamination risk,
+  source counts); confidential documents count but are never quoted in a run; table evaluation_run (0026).
+  **T31b next**: Asset Assessment Report A–E export; streams re-queried with date filters (citations, neighbours,
+  CORDIS H2020/FP7 by start date, S3 by publication date); optional contamination probe.
 - **T32** Usefulness measured in ordinary use (attribution, fit-gate conversion, diagnosis accuracy,
   rank metrics with confidence intervals).
 ---
