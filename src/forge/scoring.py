@@ -168,6 +168,46 @@ def _market_pull(inp: ScoringInputs, sc: dict) -> DimensionScore:
     )
 
 
+def describe_market_pull(rationale: str | None) -> str:
+    """The market_pull rationale (``pull=1, funding=€4.0M (synthetic), …``) in plain words.
+
+    Only what was found is said; "n/a" items are left out. Kept next to the format it
+    reads so the two cannot drift apart unnoticed (tested together)."""
+    items = {}
+    for part in (rationale or "").split(", "):
+        key, sep, value = part.partition("=")
+        if sep:
+            items[key.strip()] = value.strip()
+    said = []
+
+    def num(v):
+        try:
+            return float(v)
+        except (TypeError, ValueError):
+            return None
+
+    pull = num(items.get("pull"))
+    if pull:
+        said.append(f"{int(pull)} roadmap or standard match{'es' if pull != 1 else ''}")
+    funding = items.get("funding", "n/a")
+    if funding != "n/a":
+        synthetic = "(synthetic)" in funding
+        said.append(f"{funding.replace(' (synthetic)', '')} private funding in the space"
+                    + (" (synthetic demo data)" if synthetic else ""))
+    if items.get("eu_public", "n/a") != "n/a":
+        said.append(f"{items['eu_public']} EU research funding")
+    tenders = num(items.get("public_tenders"))
+    if tenders:
+        said.append(f"{int(tenders)} public tender{'s' if tenders != 1 else ''}")
+    slope = num(items.get("slope"))
+    if slope is not None:
+        said.append("patent filings rising" if slope > 0 else ("patent filings falling" if slope < 0
+                                                                else "patent filings flat"))
+    if items.get("eu_aligned") == "True":
+        said.append("in an EU priority area")
+    return "; ".join(said) if said else "no market signal found"
+
+
 def _synthetic(results, name: str) -> bool:
     """True when the named sub-signal rests on synthetic (mock) evidence."""
     from .db.models import Licence

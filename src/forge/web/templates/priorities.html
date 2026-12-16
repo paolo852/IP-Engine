@@ -20,7 +20,7 @@
 {% else %}
 <div class="card" id="shortlist">
   <table>
-    <thead><tr><th>#</th><th>Asset</th><th>Recommendation</th><th>Priority</th><th>Known</th><th>Why</th><th>Most decisive missing piece</th></tr></thead>
+    <thead><tr><th>#</th><th>Asset</th><th>Recommendation</th><th>Priority</th><th>Known</th><th>Why</th><th>To find out next</th></tr></thead>
     <tbody>
     {% for p in sl.rows %}
       {% if loop.index0 == sl.capacity and sl.capacity > 0 %}
@@ -30,11 +30,11 @@
       <tr {% if loop.index0 >= sl.capacity %}style="opacity:.7"{% endif %}>
         <td class="src">{{ loop.index }}</td>
         <td><a href="/asset/{{ p.asset_id }}#priority">{{ p.title }}</a><div class="src">{{ (p.stage or '').replace('_', ' ') }}</div></td>
-        <td><span class="pill {{ {'advance': 'sprint', 'investigate': 'watch', 'park': 'park', 'release': 'park'}[p.recommendation] }}">{{ p.label }}</span></td>
+        <td><span class="pill {{ REC_PILL[p.recommendation] }}">{{ p.label }}</span></td>
         <td class="score">{{ '%.2f' % p.score if p.score is not none else '—' }}</td>
         <td class="src">{{ '%d' % (p.coverage * 100) }}%</td>
-        <td style="font-size:13px">{{ p.reason }}{% for n in p.notes %}<div class="src">⚖ {{ n }}</div>{% endfor %}</td>
-        <td style="font-size:13px">{% if p.decisive %}<b>{{ p.decisive.label }}</b>{% if p.decisive.flips %} <span class="src">· could change it</span>{% endif %}<div class="src">{{ p.decisive.check }}</div>{% else %}<span class="muted">nothing missing</span>{% endif %}</td>
+        <td style="min-width:300px">{% set priority = p %}{% include "_priority_why.html" %}{% for n in p.notes %}<div class="src">⚖ {{ n }}</div>{% endfor %}</td>
+        <td style="font-size:13px">{% if p.decisive %}<a href="/asset/{{ p.asset_id }}#{{ p.decisive.anchor }}" title="{{ p.decisive.check }}">{{ p.decisive.label }}</a>{% if p.decisive.flips %}<div class="src">could change the recommendation</div>{% endif %}{% else %}<span class="muted">nothing missing</span>{% endif %}</td>
       </tr>
     {% endfor %}
     </tbody>

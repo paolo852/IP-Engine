@@ -75,10 +75,16 @@ class Factor:
     basis: str  # the record it comes from, or what is missing
     by: str = "engine"
     applicable: bool = True  # e.g. residual life does not apply to a thesis
+    plain: str | None = None  # the basis in plain words for the pages (basis stays the record pointer)
 
     @property
     def known(self) -> bool:
         return self.applicable and self.value is not None
+
+    @property
+    def says(self) -> str:
+        """What a person reads: the plain wording, else the basis without its record pointer."""
+        return self.plain or self.basis.split(" ← ")[0]
 
 
 @dataclass
@@ -91,8 +97,11 @@ class Priority:
     recommendation: str
     label: str
     reason: str
-    decisive: dict | None  # {factor, label, check, flips}
+    decisive: dict | None  # {factor, label, check, flips, anchor}
     confirmed_needs: int = 0
+    headline: str = ""  # why this recommendation, in plain words
+    strong: list = field(default_factory=list)  # up to two best known factors
+    weak: Factor | None = None  # the weakest known factor below 0.5
     stage: str | None = None
     notes: list[str] = field(default_factory=list)
 
@@ -231,15 +240,22 @@ def _companies(inp: PriorityInputs, cfg: dict) -> Factor:
     total = sum(pts[k] for k in kinds)
     parts = [f"{kinds.count(k)} {k.replace('_', ' ')}" for k in ("confirmed_need", "graph_tie", "public_source")
              if kinds.count(k)]
+    words = {"confirmed_need": "confirmed a need", "graph_tie": "already known to the university",
+             "public_source": "found in public sources"}
+    plain = f"{len(kinds)} compan{'y' if len(kinds) == 1 else 'ies'}: " + ", ".join(
+        f"{kinds.count(k)} {words[k]}" for k in ("confirmed_need", "graph_tie", "public_source") if kinds.count(k))
     return Factor(name, label, round(min(total / float(cfg["reference"]), 1.0), 3),
-                  f"{len(kinds)} compan{'y' if len(kinds) == 1 else 'ies'}: " + ", ".join(parts))
+                  f"{len(kinds)} compan{'y' if len(kinds) == 1 else 'ies'}: " + ", ".join(parts), plain=plain)
 
 
 def _market(inp: PriorityInputs) -> Factor:
     if inp.market_pull is None:
         return Factor("market_signals", FACTORS["market_signals"], None, "market pull not measured (no score)")
+    from .scoring import describe_market_pull
+
     value, ev = inp.market_pull
-    return Factor("market_signals", FACTORS["market_signals"], round(float(value), 3), f"market_pull dimension ← {ev}")
+    return Factor("market_signals", FACTORS["market_signals"], round(float(value), 3),
+                  f"market_pull dimension ← {ev[:160]}", plain=describe_market_pull(ev))
 
 
 def factors_of(inp: PriorityInputs, cfg: dict, *, outside_lab_words: list[str]) -> list[Factor]:
@@ -268,7 +284,8 @@ def _score(factors: list[Factor], weights: dict) -> tuple[float | None, float]:
     return round(sum(float(weights[f.name]) * f.value for f in known) / kw, 3), coverage
 
 
-def _recommend(factors: list[Factor], cfg: dict, confirmed: int) -> tuple[str, str, float | None, float]:
+def _recommend(factors: list[Factor], cfg: dict, confirmed: int) -> tuple[str, str, float | None, float, str]:
+    """(recommendation, reason with the thresholds, score, coverage, headline in plain words)."""
     rec = cfg["recommendation"]
     score, coverage = _score(factors, cfg["weights"])
     by = {f.name: f for f in factors}
@@ -276,24 +293,28 @@ def _recommend(factors: list[Factor], cfg: dict, confirmed: int) -> tuple[str, s
         cfg["values"]["surmountability"]["structural"]
     res = by["residual_life"]
     if res.known and res.value < rec["release_if_residual_below"] and not confirmed:
-        return "release", f"little protection left ({res.basis.split(' ←')[0]}) and no company confirmed a need", \
-            score, coverage
+        left = res.basis.split(' ←')[0]
+        return "release", f"little protection left ({left}) and no company confirmed a need", score, coverage, \
+            f"Little protection left ({left.replace(' of protection left', '')}) and no company has confirmed a need."
     if coverage < rec["min_coverage"] or score is None:
         return "investigate", (f"only {coverage:.0%} of the factor weight is known — too little to rank; "
-                               "fill the missing pieces first"), score, coverage
+                               "fill the missing pieces first"), score, coverage, \
+            f"Too little is known to rank it: only {coverage:.0%} of the factors have a record."
     if score < rec["release_below"] and not confirmed:
         return "release", f"priority {score:.2f} is below {rec['release_below']:.2f} and no company confirmed a need", \
-            score, coverage
+            score, coverage, f"Weak on what is known ({score:.2f}) and no company has confirmed a need."
     if score < rec["park_below"]:
-        return "park", f"priority {score:.2f} is below {rec['park_below']:.2f}", score, coverage
+        return "park", f"priority {score:.2f} is below {rec['park_below']:.2f}", score, coverage, \
+            f"Weak on what is known ({score:.2f}, below the {rec['park_below']:.2f} bar)."
     if score >= rec["advance_at"] and not structural:
         return "advance", f"priority {score:.2f} at or above {rec['advance_at']:.2f} with no structural cause", \
-            score, coverage
+            score, coverage, f"Strong on what is known ({score:.2f}) and nothing structural in the way."
     if score >= rec["advance_at"]:
-        return "investigate", (f"priority {score:.2f} is high but a structural cause is indicated "
-                               f"({by['surmountability'].basis.split(': ', 1)[-1]})"), score, coverage
+        cause = by['surmountability'].basis.split(': ', 1)[-1]
+        return "investigate", f"priority {score:.2f} is high but a structural cause is indicated ({cause})", \
+            score, coverage, f"Strong on what is known ({score:.2f}), but a structural cause is indicated: {cause}."
     return "investigate", f"priority {score:.2f} is between {rec['park_below']:.2f} and {rec['advance_at']:.2f}", \
-        score, coverage
+        score, coverage, f"In between on what is known ({score:.2f}) — worth a closer look before deciding."
 
 
 def _decisive(factors: list[Factor], cfg: dict, confirmed: int, current: str) -> dict | None:
@@ -311,26 +332,35 @@ def _decisive(factors: list[Factor], cfg: dict, confirmed: int, current: str) ->
         if outcomes != {current}:
             alts = " or ".join(cfg["labels"][o] for o in RECOMMENDATIONS if o in outcomes and o != current)
             return {"factor": f.name, "label": f.label, "check": cfg["checks"][f.name], "flips": True,
+                    "anchor": ANCHORS.get(f.name, "priority"),
                     "why": f"on its own it could turn the recommendation into {alts}"}
     f = unknown[0]
     return {"factor": f.name, "label": f.label, "check": cfg["checks"][f.name], "flips": False,
+            "anchor": ANCHORS.get(f.name, "priority"),
             "why": "the heaviest unknown factor; on its own it would not change the recommendation"}
+
+
+# Where on the asset page each missing factor is filled in.
+ANCHORS = {"performance_gap": "opportunities", "prototype": "dossier", "rights_clarity": "step",
+           "residual_life": "facts", "team": "step", "surmountability": "why", "companies": "companies",
+           "market_signals": "grounding"}
 
 
 def prioritise(inp: PriorityInputs, cfg: dict, *, outside_lab_words: list[str]) -> Priority:
     factors = factors_of(inp, cfg, outside_lab_words=outside_lab_words)
     confirmed = len(inp.cause_inputs.fits)
-    rec, why, score, coverage = _recommend(factors, cfg, confirmed)
+    rec, why, score, coverage, headline = _recommend(factors, cfg, confirmed)
     known = sorted([f for f in factors if f.known], key=lambda f: -f.value)
     parts = [why]
+    weak = [f for f in known[::-1] if f.value < 0.5][:1]
     if known:
         parts.append("strongest: " + "; ".join(f"{f.label.lower()} ({f.basis})" for f in known[:2]))
-        weak = [f for f in known[::-1] if f.value < 0.5][:1]
         if weak:
             parts.append(f"weakest: {weak[0].label.lower()} ({weak[0].basis})")
     return Priority(asset_id=inp.asset.id, title=inp.asset.title, factors=factors, score=score, coverage=coverage,
                     recommendation=rec, label=cfg["labels"][rec], reason=" · ".join(parts),
-                    decisive=_decisive(factors, cfg, confirmed, rec), confirmed_needs=confirmed)
+                    decisive=_decisive(factors, cfg, confirmed, rec), confirmed_needs=confirmed,
+                    headline=headline, strong=known[:2], weak=weak[0] if weak else None)
 
 
 # -- reading the store -------------------------------------------------------------
@@ -372,7 +402,7 @@ def gather(session: Session, asset, diagnosis, causes, cause_inputs, *, patent_t
     if score is not None:
         dim = next((d for d in (score.dimensions or []) if d.get("dimension") == "market_pull"), None)
         if dim and dim.get("value") is not None:
-            market = (dim["value"], (dim.get("rationale") or "asset_score")[:160])
+            market = (dim["value"], dim.get("rationale") or "asset_score")
     return PriorityInputs(asset=asset, diagnosis=diagnosis, causes=causes, cause_inputs=cause_inputs,
                           trl=latest_trl_check(session, asset.id), market_pull=market,
                           companies=_companies_of(session, asset.id, cause_inputs.fits),

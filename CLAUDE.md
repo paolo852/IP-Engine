@@ -364,6 +364,12 @@ Production track (reliability plan, "before any real data"):
   with source `een_request` (profile reference required, validated on entry); /usefulness shows, per Need source,
   validated Needs that reached a decided direction or beyond (Wilson). Public company registers checked, not built
   (no activity description to match on, licence not confirmed — see docs/reliability-plan.md).
+- **T36** One signal, plain words. Done: the Engine's recommendation (Advance / Investigate / Park / Release candidate
+  + share of factors known) is the one per-asset signal on the Portfolio ("Engine suggests", replaces Score + Market),
+  the Shortlist and the asset page's "Engine's reading"; ventureability stays in the "see grounding" appendix.
+  Priority gains a plain headline, the two strongest and the weakest known factor; Factor.says = plain wording (record
+  pointer kept in basis, shown on hover); scoring.describe_market_pull turns the market_pull rationale into words (tested
+  against the real format); "To find out next" links to the place on the asset page where it is filled (ANCHORS).
 ---
 ## 9. Test fixtures
 Public patent **US10041971B2** (diamond NV-centre scanning sensor) is the standard

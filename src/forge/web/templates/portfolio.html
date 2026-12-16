@@ -5,7 +5,7 @@
 <div class="pagehead">
   <div>
     <h2 class="page">Portfolio</h2>
-    <p class="kicker">{{ total }} assets · the score ranks, it does not route — the committee chooses the path after the fit gate.</p>
+    <p class="kicker">{{ total }} assets · the Engine proposes, the committee decides — <a href="/priorities">shortlist and reasons</a></p>
   </div>
   <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
     <nav class="seg" aria-label="Layout"><a class="on" href="{{ here }}">Table</a><a href="/board">Board</a></nav>
@@ -59,7 +59,7 @@
       <thead><tr>
         <th style="width:34px"><input type="checkbox" aria-label="Select all" id="selall"></th>
         <th>Asset</th><th>Step</th><th>Next action</th><th>Signals</th><th>Owner · wave</th>
-        <th title="ventureability: ranks, does not route">Score</th><th title="the streams' reading of the market — not the route">Market</th>
+        <th title="the Engine's proposal from eight asset-level factors — the committee decides">Engine suggests</th>
       </tr></thead>
       <tbody>
       {% for r in rows %}
@@ -81,13 +81,12 @@
             {% if not r.stuck and not (act and act.blocked_by) %}<span class="muted">—</span>{% endif %}
           </td>
           <td>{{ r.owner or '—' }}{% if r.wave %}<div class="src">{{ r.wave }}</div>{% endif %}</td>
-          <td class="score">{% if sc and sc.engine_score is not none %}{{ "%.2f"|format(sc.engine_score) }}{% else %}—{% endif %}</td>
-          <td>{% if sc and sc.needs_review(min_coverage) %}<span class="pill watch" title="evidence-poor — provisional">review</span>
-              {% elif sc and sc.engine_routing %}<span class="pill {{ sc.engine_routing }}">{{ sc.engine_routing }}</span>
-              {% else %}<span class="muted">—</span>{% endif %}</td>
+          <td class="nw">{% set p = r.priority %}{% if p %}<span class="pill {{ REC_PILL[p.recommendation] }}" title="{{ p.headline }}">{{ p.label }}</span>
+              <div class="src">{{ '%d' % (p.coverage * 100) }}% known</div>
+              {% elif r.stage == 'execute' %}<span class="src">in a sprint</span>{% else %}<span class="muted">—</span>{% endif %}</td>
         </tr>
       {% else %}
-        <tr><td colspan="8" class="empty">No asset in this view.</td></tr>
+        <tr><td colspan="7" class="empty">No asset in this view.</td></tr>
       {% endfor %}
       </tbody>
     </table>

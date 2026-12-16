@@ -117,6 +117,8 @@ def register_home_routes(app: FastAPI, *, session_factory, principal_fn, gov, ca
 
     templates.env.globals["nav_counts"] = nav_counts
     templates.env.globals["role_label"] = lambda role: ROLE_LABELS.get(role, role)
+    # One colour per Engine recommendation, the same on every page (T36).
+    templates.env.globals["REC_PILL"] = {"advance": "sprint", "investigate": "watch", "park": "park", "release": "park"}
 
     def _base(principal, nav: str, **kw) -> dict:
         return dict(principal=principal, mode=gov.mode, nav=nav, **kw)
@@ -241,6 +243,15 @@ def register_home_routes(app: FastAPI, *, session_factory, principal_fn, gov, ca
         signals = asset_signals(session, today=today, cfg=cfg)
         stage_rows = {r.asset_id: r for r in session.execute(select(AssetStage)).scalars()}
         scores = {r.asset_id: r for r in dashboard(session)}
+        from ..causes import load_causes_config
+        from ..priority import load_priority_config, portfolio_priorities
+
+        # The Engine's recommendation is the one signal shown per asset (T36); the
+        # ventureability score stays on the asset page's grounding appendix.
+        sl = portfolio_priorities(session, diagnosis_cfgs=cfgs["diagnosis"],
+                                  causes_cfg=load_causes_config(f"{config_dir}/causes.yaml"),
+                                  cfg=load_priority_config(f"{config_dir}/priority.yaml"), capacity=0, today=today)
+        priorities = {p.asset_id: p for p in sl.rows}
         my_actors = QUEUE_FOR_ROLE.get(principal.role, ())
         from ..worklist import actor_of
 
@@ -253,7 +264,7 @@ def register_home_routes(app: FastAPI, *, session_factory, principal_fn, gov, ca
                 asset=asset, stage=sig.get("stage", "screen"), stage_label=STAGE_LABELS[sig.get("stage", "screen")],
                 act=act, state=sig.get("state"), risk=sig.get("risk"), stuck=sig.get("stuck"), last=sig.get("last"),
                 owner=sr.owner if sr else None, wave=sr.wave if sr else None,
-                track=sr.track if sr else "stock", score=scores.get(asset.id),
+                track=sr.track if sr else "stock", score=scores.get(asset.id), priority=priorities.get(asset.id),
                 mine=bool((sr and sr.owner == principal.name) or (act and actor_of(act.who) in my_actors)),
             ))
         return rows

@@ -377,8 +377,10 @@ def test_dashboard_marks_low_evidence_as_review(client, session):
     asset = save_asset(session, synthetic_patent_bundle())
     save_score(session, asset, _ventureability(0.6, 0.2), routing="sprint")  # below floor
     ranked = client.get("/assets").text
-    # The confident routing is replaced by a "review" marker for the committee.
-    assert ">review<" in ranked
+    # T36: one signal per asset — the Engine's recommendation; an evidence-poor asset is
+    # "Investigate" with the share known, never a confident score or market route.
+    assert ">Investigate<" in ranked and "% known" in ranked
+    assert ">sprint<" not in ranked and "0.60" not in ranked
     assert "· review" in client.get("/board").text  # and flagged on the board card
 
 
@@ -774,6 +776,26 @@ def test_workspace_triage_accept_dismiss_snooze(client, seeded, monkeypatch):
         assert client.get(f"/workspace?tab={tab}").status_code == 200
     monkeypatch.setenv("FORGE_ROLE", "viewer")
     assert client.post(f"/workspace/need/{drafts[2].id}/dismiss", data={"reason": "x"}).status_code == 403
+
+
+def test_pages_speak_plainly_with_one_signal_per_asset(client, seeded):
+    import re
+
+    raw = client.get("/priorities").text
+    assert 'title="market_pull dimension ←' in raw  # the record pointer is one hover away
+    sl = re.sub(r'title="[^"]*"', "", raw)  # what is read without hovering
+    assert "market_pull dimension" not in sl and "←" not in sl and "pull=" not in sl
+    assert "Strong:" in sl and "To find out next" in sl
+    port = client.get("/portfolio").text
+    assert "Engine suggests" in port and ">Score<" not in port and ">Market<" not in port
+    assert "% known" in port and "in a sprint" in port
+    from forge.db.models import Asset
+
+    a = seeded.query(Asset).filter(Asset.title.like("Soil-moisture%")).one()
+    page = client.get(f"/asset/{a.id}").text
+    reading = page.split("<h2>Engine's reading</h2>", 1)[1][:900]
+    assert "of the factors known" in reading and "ventureability" not in reading
+    assert 'id="why"' in page and 'id="facts"' in page
 
 
 def test_een_request_entered_over_http(client, seeded):

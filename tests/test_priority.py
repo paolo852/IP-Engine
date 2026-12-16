@@ -192,3 +192,45 @@ def test_from_the_store_snapshot_and_portfolio(session):
     stored = session.get(DiagnosisSnapshot, snap.id).findings
     assert stored["priority:recommendation"] in ("advance", "investigate", "park", "release")
     assert "priority:coverage" in stored
+
+
+# -- T36: the recommendation in plain words ------------------------------------------
+def test_market_rationale_reads_in_plain_words_from_the_real_format():
+    from forge.db.models import Licence
+    from forge.scoring import ScoringInputs, _scaling, _market_pull, describe_market_pull
+    from forge.config import load_scoring_config
+    from forge.streams.base import EvidenceRecord, SourceSpec, StreamResult, SubSignal
+
+    syn = EvidenceRecord("S1_funding", 1.0, "x", SourceSpec("mock:funding", Licence.synthetic, "m"))
+    results = [StreamResult("S3_roadmaps", [SubSignal("industrial_regulatory_pull", 2, "d")]),
+               StreamResult("S1_funding", [SubSignal("funding_momentum", 4e6, "d", [syn])]),
+               StreamResult("S5_procurement", [SubSignal("public_procurement_notices", 7, "d")]),
+               StreamResult("S2_patents", [SubSignal("filing_trend_slope", 1.5, "d")])]
+    rationale = _market_pull(ScoringInputs(NS(), results), _scaling(load_scoring_config("config/scoring.yaml"))).rationale
+    said = describe_market_pull(rationale)
+    assert said == ("2 roadmap or standard matches; €4.0M private funding in the space (synthetic demo data); "
+                    "7 public tenders; patent filings rising")
+    assert "=" not in said and "n/a" not in said
+    assert describe_market_pull("pull=n/a, funding=n/a, eu_public=n/a, public_tenders=n/a, slope=n/a, "
+                                "eu_aligned=False") == "no market signal found"
+    assert describe_market_pull("pull=1, eu_public=€3.0M, slope=-2.0, eu_aligned=True") == \
+        "1 roadmap or standard match; €3.0M EU research funding; patent filings falling; in an EU priority area"
+
+
+def test_every_recommendation_has_a_plain_headline_and_no_record_pointers():
+    strong = _p(_inp(facts=FIELD, opps=[SOURCED_MEETS], fits=[FIT], screening=SCREEN_OK, companies=STRONG_COMPANIES,
+                     residual=(14.0, "asset.key_dates.filing_date=2020-01-01"),
+                     market=(0.7, "pull=1, funding=n/a, eu_public=n/a, public_tenders=n/a, slope=n/a, eu_aligned=True")))
+    assert strong.headline.startswith("Strong on what is known") and len(strong.strong) == 2
+    unknown = _p(_inp())
+    assert unknown.headline.startswith("Too little is known to rank it")
+    release = _p(_inp(residual=(1.0, "asset.key_dates.filing_date=2007-01-01"), screening=SCREEN_OK))
+    assert release.headline == "Little protection left (~1.0 years) and no company has confirmed a need."
+    for p in (strong, unknown, release):
+        for f in p.factors:
+            assert "←" not in f.says and "market_pull dimension" not in f.says
+    assert strong.factor("market_signals").says == "1 roadmap or standard match; in an EU priority area"
+    assert "market_pull dimension ←" in strong.factor("market_signals").basis  # the pointer stays on record
+    assert strong.factor("companies").says == ("3 companies: 1 confirmed a need, 2 already known to the university")
+    assert strong.factor("residual_life").says == "~14.0 years of protection left"
+    assert unknown.decisive["anchor"] in ("opportunities", "dossier", "step", "facts", "why", "companies", "grounding")
