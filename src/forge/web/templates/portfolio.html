@@ -66,10 +66,10 @@
         {% set a = r.asset %}{% set act = r.act %}{% set sc = r.score %}
         <tr>
           <td><input type="checkbox" name="ids" value="{{ a.id }}" aria-label="Select {{ a.title }}" class="sel"></td>
-          <td><a class="asset" href="/asset/{{ a.id }}">{{ a.title or "(untitled)" }}</a>
+          <td style="min-width:260px"><a class="asset" href="/asset/{{ a.id }}">{{ a.title or "(untitled)" }}</a>
               <div class="src">{{ a.asset_type.value.replace('_', ' ') }}{% if r.track == 'new_ip' %} · new IP{% endif %}</div></td>
           <td class="nw">{{ r.stage_label }}</td>
-          <td style="min-width:240px">
+          <td style="min-width:200px">
             {% if act and act.who != '—' %}
               <span class="badge {{ r.state if r.state != 'unscheduled' else 'low' }}" style="min-width:0">{% if r.state == 'unscheduled' %}no date{% elif r.state == 'today' %}today{% else %}{{ r.state }} · {{ act.due.strftime('%-d %b') }}{% endif %}</span>
               <div style="font-size:13px;margin-top:3px"><b>{{ act.who }}:</b> {{ act.what }}</div>
@@ -81,8 +81,8 @@
             {% if not r.stuck and not (act and act.blocked_by) %}<span class="muted">—</span>{% endif %}
           </td>
           <td>{{ r.owner or '—' }}{% if r.wave %}<div class="src">{{ r.wave }}</div>{% endif %}</td>
-          <td class="nw">{% set p = r.priority %}{% if p %}<span class="pill {{ REC_PILL[p.recommendation] }}" title="{{ p.headline }}">{{ p.label }}</span>
-              <div class="src">{{ '%d' % (p.coverage * 100) }}% known</div>
+          <td class="nw">{% set p = r.priority %}{% if p %}<span class="pill {{ REC_PILL[p.recommendation] }}" title="{{ GLOSSARY.get(p.recommendation, '') }} — {{ p.headline }}">{{ p.label }}</span>
+              <div class="src">{{ '%d' % (p.coverage * 100) }}% {{ term('known_share', 'known') }}</div>
               {% elif r.stage == 'execute' %}<span class="src">in a sprint</span>{% else %}<span class="muted">—</span>{% endif %}</td>
         </tr>
       {% else %}

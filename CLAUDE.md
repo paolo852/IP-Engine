@@ -374,6 +374,10 @@ Production track (reliability plan, "before any real data"):
   list and a "Copy the questions" text for the inventor behind it; the renewal card stays compact (deadline +
   suggestion) until config/renewal.yaml `expand_within_days` (30), then opens with the form and the warning border;
   need hypotheses show one line that keeps "Hypothesis:" (rule 4) with the falsification test behind a click.
+- **T38** Navigation and words. Done: sidebar "Analysis" group (Why dormant?, Usefulness, Pilot) folded for day-to-day
+  roles, open for config/ui.yaml `analysis_open_for` and on its own pages (navigation only — permissions unchanged);
+  config/glossary.yaml = plain meaning of each term, shown on hover (`term()` → dotted <abbr>, escaped) on the stepper,
+  graph layers and "known", and listed on /glossary (sidebar); wider asset titles on the Portfolio.
 ---
 ## 9. Test fixtures
 Public patent **US10041971B2** (diamond NV-centre scanning sensor) is the standard

@@ -62,6 +62,40 @@ def item_badge(item, today: date) -> tuple[str, str]:
     return "low", "No date"
 
 
+def load_glossary(path: str) -> dict:
+    import yaml
+
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = yaml.safe_load(f) or {}
+    except FileNotFoundError:
+        return {}
+    terms = data.get("terms") or {}
+    return {str(k): str(v) for k, v in terms.items()}
+
+
+def load_ui_config(path: str) -> dict:
+    import yaml
+
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = yaml.safe_load(f) or {}
+    except FileNotFoundError:
+        data = {}
+    return {"analysis_open_for": list(data.get("analysis_open_for") or [])}
+
+
+def _term(glossary: dict, key: str, text: str | None = None):
+    """The term with its plain meaning on hover (dotted underline); plain text if unknown."""
+    from markupsafe import Markup, escape
+
+    shown = escape(text if text is not None else key.replace("_", " "))
+    meaning = glossary.get(key)
+    if not meaning:
+        return Markup(shown)
+    return Markup(f'<abbr class="term" title="{escape(meaning)}">{shown}</abbr>')
+
+
 def hypothesis_parts(text: str | None) -> dict:
     """A need hypothesis in two parts for the page: one line that keeps the word
     "Hypothesis" (rule 4: never shown as a need) and, behind a click, how to test it."""
@@ -133,6 +167,11 @@ def register_home_routes(app: FastAPI, *, session_factory, principal_fn, gov, ca
     templates.env.globals["role_label"] = lambda role: ROLE_LABELS.get(role, role)
     # One colour per Engine recommendation, the same on every page (T36).
     templates.env.globals["hyp_parts"] = hypothesis_parts
+    glossary = load_glossary(f"{config_dir}/glossary.yaml")
+    ui = load_ui_config(f"{config_dir}/ui.yaml")
+    templates.env.globals["GLOSSARY"] = glossary
+    templates.env.globals["UI"] = ui
+    templates.env.globals["term"] = lambda key, text=None: _term(glossary, key, text)
     templates.env.globals["REC_PILL"] = {"advance": "sprint", "investigate": "watch", "park": "park", "release": "park"}
 
     def _base(principal, nav: str, **kw) -> dict:
@@ -303,6 +342,11 @@ def register_home_routes(app: FastAPI, *, session_factory, principal_fn, gov, ca
             rows = [r for r in rows if ql in (r["asset"].title or "").lower()
                     or ql in (r["owner"] or "").lower() or ql in (r["wave"] or "").lower()]
         return rows
+
+    @app.get("/glossary", response_class=HTMLResponse)
+    def glossary_page(request: Request):
+        principal = principal_fn()
+        return templates.TemplateResponse(request, "glossary.html", _base(principal, "glossary"))
 
     @app.get("/portfolio", response_class=HTMLResponse)
     def portfolio(request: Request, view: str = "all", stage: str = "", q: str = "",

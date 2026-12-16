@@ -18,7 +18,7 @@
 <!-- where the asset is ----------------------------------------------------->
 <div class="stepper">
   {% for s in steps %}
-  <div class="st {{ s.state }}"><span class="dot">{% if s.state == 'done' %}✓{% else %}{{ s.num }}{% endif %}</span>{{ s.name }}</div>
+  <div class="st {{ s.state }}"><span class="dot">{% if s.state == 'done' %}✓{% else %}{{ s.num }}{% endif %}</span>{{ term(s.key, s.name) }}</div>
   {% endfor %}
 </div>
 {% if stage not in ('brief','screen','map_adopters','validate','decide','execute') %}
@@ -476,7 +476,7 @@
         <div class="c1"><b>{{ e.name }}</b> <span class="src">· {{ role }}</span>{% set hp = hyp_parts(e.hypothesis) %}
           <details class="src"><summary style="cursor:pointer">{{ hp.short }}</summary>{{ hp.rest }}</details></div>
         <div class="c2">{% if rels %}{% for r in rels[:2] %}<div><b>{{ r.type.value.replace('_', ' ') }}</b>{% if r.topic %} · {{ r.topic }}{% endif %}
-            <div class="src">{{ {0: 'public record (CORDIS) · layer 0', 1: 'registered at the university · layer 1', 2: 'reported by a researcher · layer 2'}.get(r.source_layer, 'layer ' ~ r.source_layer) }}{% if r.source_layer == 2 %} · <span class="flag todo">to verify</span>{% endif %}</div></div>{% endfor %}
+            <div class="src">{{ {0: 'public record (CORDIS) · ', 1: 'registered at the university · ', 2: 'reported by a researcher · '}.get(r.source_layer, '') }}{{ term('layer_' ~ r.source_layer, 'layer ' ~ r.source_layer) }}{% if r.source_layer == 2 %} · <span class="flag todo">to verify</span>{% endif %}</div></div>{% endfor %}
           {% else %}<span class="muted">no tie with the university</span>{% endif %}</div>
         <div class="c3">{% if lc %}<span class="src">Last contact</span><br><b>{{ lc[0].strftime('%-d %b') if lc[0] else '—' }}</b> · {{ lc[1] }}{% else %}<span class="src">not contacted</span>{% endif %}
           {% if e.has_contact is not none %}<div class="src">{{ 'contact on file' if e.has_contact else 'no contact on file' }}</div>{% endif %}

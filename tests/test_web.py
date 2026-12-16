@@ -379,7 +379,7 @@ def test_dashboard_marks_low_evidence_as_review(client, session):
     ranked = client.get("/assets").text
     # T36: one signal per asset — the Engine's recommendation; an evidence-poor asset is
     # "Investigate" with the share known, never a confident score or market route.
-    assert ">Investigate<" in ranked and "% known" in ranked
+    assert ">Investigate<" in ranked and ">known</abbr>" in ranked
     assert ">sprint<" not in ranked and "0.60" not in ranked
     assert "· review" in client.get("/board").text  # and flagged on the board card
 
@@ -736,7 +736,7 @@ def test_asset_page_two_columns_blocking_vs_to_complete(client, seeded):
     assert "To complete</b> (does not block)" in page and "inventor TRL not asked yet" in page
     # companies tab: where each tie comes from, and the last contact from the fit records
     companies = page.split('id="tab-companies"')[1].split('id="tab-why"')[0]
-    assert "public record (CORDIS) · layer 0" in companies and "Last contact" in companies
+    assert "public record (CORDIS) · " in companies and ">layer 0</abbr>" in companies and "Last contact" in companies
     for tab in ("Why dormant", "Sources", "History"):
         assert f">{tab}</button>" in page
     assert 'id="renewal"' in page and "Engine's reading" in page and 'id="grounding"' in page
@@ -788,7 +788,7 @@ def test_pages_speak_plainly_with_one_signal_per_asset(client, seeded):
     assert "Strong:" in sl and "To find out next" in sl
     port = client.get("/portfolio").text
     assert "Engine suggests" in port and ">Score<" not in port and ">Market<" not in port
-    assert "% known" in port and "in a sprint" in port
+    assert ">known</abbr>" in port and "in a sprint" in port
     from forge.db.models import Asset
 
     a = seeded.query(Asset).filter(Asset.title.like("Soil-moisture%")).one()
@@ -1454,3 +1454,32 @@ def test_renewal_card_is_compact_until_the_expand_window(client, seeded):
         urgent = days <= expand
         assert ("border:2px solid var(--warn)" in card.split(">", 1)[0]) is urgent
         assert ("<details open>" in card) is urgent and ("<details >" in card) is not urgent
+
+
+def test_sidebar_groups_analysis_and_glossary_explains_terms(client, seeded, monkeypatch):
+    """T38: navigation only — the Analysis group folds for day-to-day roles; terms explain themselves."""
+    import re
+
+    from forge.db.models import Asset
+    from forge.web.home import _term, load_glossary
+
+    def analysis_open(html):
+        return re.search(r'<details class="navgrp" (open)?', html).group(1) == "open"
+
+    monkeypatch.setenv("FORGE_ROLE", "tto")
+    port = client.get("/portfolio").text
+    assert not analysis_open(port) and 'href="/usefulness"' in port  # folded, still one click away
+    assert analysis_open(client.get("/usefulness").text)  # open on its own pages
+    assert client.get("/diagnosis").status_code == 200
+    monkeypatch.setenv("FORGE_ROLE", "committee")
+    assert analysis_open(client.get("/portfolio").text)
+
+    glossary = load_glossary("config/glossary.yaml")
+    page = client.get("/glossary").text
+    assert all(k.replace("_", " ") in page for k in glossary) and 'href="/glossary"' in page
+    a = seeded.query(Asset).filter(Asset.title.like("Low-power photonic%")).one()
+    asset_page = client.get(f"/asset/{a.id}").text
+    assert '<abbr class="term" title="Step 3. Interviews with named companies' in asset_page
+    assert '<abbr class="term" title="Relationship from a public record' in asset_page
+    assert _term({"x": 'a "quoted" <b>'}, "x", "X") == '<abbr class="term" title="a &#34;quoted&#34; &lt;b&gt;">X</abbr>'
+    assert _term({}, "unknown_key") == "unknown key"

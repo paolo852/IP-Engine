@@ -1,0 +1,6 @@
+# Interface choices — CONFIG, not code (rule 3). Navigation only: every page keeps its
+# own permission check; hiding a menu entry never grants or removes access.
+
+# The sidebar's "Analysis" group (Why dormant?, Usefulness, Pilot) is folded for
+# day-to-day roles and open for these roles (and whenever one of its pages is open).
+analysis_open_for: [committee, admin, expert]

@@ -32,6 +32,11 @@
     nav.side .count.warn { color:var(--warn); font-weight:600; }
     nav.side .grp { font-size:11px; text-transform:uppercase; letter-spacing:.5px; color:var(--muted); padding:14px 12px 4px; }
     nav.side .grow { flex:1; min-height:24px; }
+    nav.side details.navgrp > summary { cursor:pointer; list-style:none; }
+    nav.side details.navgrp > summary::-webkit-details-marker { display:none; }
+    nav.side details.navgrp > summary::after { content:" ▸"; }
+    nav.side details.navgrp[open] > summary::after { content:" ▾"; }
+    abbr.term { text-decoration:underline dotted; text-underline-offset:3px; cursor:help; }
     nav.side .who { border-top:1px solid var(--line); padding:12px 12px 0; font-size:13px; color:var(--text2); }
     nav.side .who span { color:var(--muted); display:block; font-size:12px; }
     main { flex:1; min-width:0; padding:28px 36px 48px; max-width:1320px; }
@@ -261,12 +266,18 @@
     <a class="item {{ 'on' if nav == 'renewals' else '' }}" href="/renewals">Renewals {% if nc.get('renewals') %}<span class="count warn">{{ nc['renewals'] }}</span>{% endif %}</a>
     <a class="item {{ 'on' if nav == 'workspace' else '' }}" href="/workspace">Matching Workspace {% if nc.get('triage') %}<span class="count">{{ nc['triage'] }}</span>{% endif %}</a>
     <a class="item {{ 'on' if nav == 'priorities' else '' }}" href="/priorities">Shortlist</a>
-    <a class="item {{ 'on' if nav == 'diagnosis' else '' }}" href="/diagnosis">Why dormant?</a>
-    <a class="item {{ 'on' if nav == 'usefulness' else '' }}" href="/usefulness">Usefulness</a>
-    {% if role_can is defined and (role_can(principal.role, 'pilot') or role_can(principal.role, 'pilot_expert')) %}<a class="item {{ 'on' if nav == 'pilots' else '' }}" href="/pilots">Pilot</a>{% endif %}
+    {% set analysis_on = nav in ('diagnosis', 'usefulness', 'pilots') %}
+    {% set show_pilot = role_can is defined and (role_can(principal.role, 'pilot') or role_can(principal.role, 'pilot_expert')) %}
+    <details class="navgrp" {{ 'open' if analysis_on or (UI is defined and principal.role in UI.analysis_open_for) }}>
+      <summary class="grp">Analysis</summary>
+      <a class="item {{ 'on' if nav == 'diagnosis' else '' }}" href="/diagnosis">Why dormant?</a>
+      <a class="item {{ 'on' if nav == 'usefulness' else '' }}" href="/usefulness">Usefulness</a>
+      {% if show_pilot %}<a class="item {{ 'on' if nav == 'pilots' else '' }}" href="/pilots">Pilot</a>{% endif %}
+    </details>
     <div class="grp">Add</div>
     <a class="item {{ 'on' if nav == 'new' else '' }}" href="/new">+ Add asset</a>
     <div class="grow"></div>
+    <a class="item {{ 'on' if nav == 'glossary' else '' }}" href="/glossary">Glossary</a>
     {% set me = signed_in() if signed_in is defined else none %}
     {% if me and me.is_admin %}<a class="item {{ 'on' if nav == 'users' else '' }}" href="/admin/users">Users</a>{% endif %}
     <div class="who">{{ (me.display_name or principal.name) if me else principal.name }}<span>{{ role_label(principal.role) if role_label is defined else principal.role }}</span>

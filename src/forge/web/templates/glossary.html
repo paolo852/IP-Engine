@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Glossary — FORGE{% endblock %}
+{% block content %}
+<h2 class="page">Glossary</h2>
+<p class="lead">What the words on these pages mean. The same wording appears when you hover a dotted term.</p>
+<div class="card">
+  <dl class="facts" style="grid-template-columns:200px 1fr">
+    {% for key, meaning in GLOSSARY.items() %}<dt id="{{ key }}">{{ key.replace('_', ' ') }}</dt><dd>{{ meaning }}</dd>{% endfor %}
+  </dl>
+</div>
+{% endblock %}
