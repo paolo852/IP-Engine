@@ -30,9 +30,16 @@ if [ "${FORGE_PUBLIC_FUNDING}" = "1" ] && [ ! -f data/cordis_projects.jsonl.gz ]
       || echo "[entrypoint] CORDIS download failed (continuing without it)" ) &
 fi
 
+#   FORGE_RESET_DEMO=<token> -> delete and rebuild the synthetic demo ONCE per token (the
+# last token applied is kept in the database, so restarts do not reset again). Change the
+# value (e.g. to today's date) to reset again; empty or "0" = never.
 if [ "${FORGE_AUTO_SEED}" = "1" ]; then
   echo "[entrypoint] seeding synthetic demo data..."
-  forge seed || echo "[entrypoint] seed skipped/failed (continuing)"
+  if [ -n "${FORGE_RESET_DEMO}" ] && [ "${FORGE_RESET_DEMO}" != "0" ]; then
+    forge seed --reset-once "${FORGE_RESET_DEMO}" || echo "[entrypoint] seed skipped/failed (continuing)"
+  else
+    forge seed || echo "[entrypoint] seed skipped/failed (continuing)"
+  fi
 fi
 
 # T33: the first administrator, only when no account exists yet (accounts mode).

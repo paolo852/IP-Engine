@@ -1510,3 +1510,14 @@ class PilotCase(Base):
     pilot: Mapped[Pilot] = relationship(back_populates="cases")
     asset: Mapped[Asset] = relationship()
     run: Mapped["EvaluationRun | None"] = relationship()
+
+
+class AppMarker(Base):
+    """A one-off operation already applied, keyed by name (e.g. the demo reset token), so a
+    container restart does not repeat it."""
+
+    __tablename__ = "app_marker"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[str] = mapped_column(String(200), nullable=False)
+    set_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)

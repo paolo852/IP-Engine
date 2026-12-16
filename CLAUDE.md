@@ -378,6 +378,8 @@ Production track (reliability plan, "before any real data"):
   roles, open for config/ui.yaml `analysis_open_for` and on its own pages (navigation only — permissions unchanged);
   config/glossary.yaml = plain meaning of each term, shown on hover (`term()` → dotted <abbr>, escaped) on the stepper,
   graph layers and "known", and listed on /glossary (sidebar); wider asset titles on the Portfolio.
+  Demo upkeep: `forge seed --reset-once TOKEN` / env FORGE_RESET_DEMO rebuilds the synthetic demo once per token
+  (kept in table app_marker, 0030), so a host restart never wipes the demo again.
 ---
 ## 9. Test fixtures
 Public patent **US10041971B2** (diamond NV-centre scanning sensor) is the standard

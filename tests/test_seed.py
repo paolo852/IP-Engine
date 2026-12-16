@@ -173,3 +173,31 @@ def test_seed_demo_fills_the_workspace_renewals_and_new_ip(session):
     assert any("after the candidate leaves" in r for r in gate_brief(session, rows["thesis"].asset_id).reasons)
     due = renewals_due(session, today=date(2026, 12, 10), cfg=load_renewal_config("config/renewal.yaml"))
     assert [a.title.split()[0] for a, _ in due] == ["Enzymatic", "Low-power"]
+
+
+def test_reset_demo_once_per_token_survives_restarts(session):
+    # A host that restarts the container (free plan waking up) must not wipe the demo
+    # again: the reset runs once per token, remembered in the database.
+    from forge.db.models import AppMarker, Asset, AssetStage
+    from forge.seed import reset_demo_once
+
+    seed_demo(session, as_of=date(2026, 12, 10))
+    first = {a.id for a in session.query(Asset)}
+    assert reset_demo_once(session, "2026-12-16") is True
+    assert session.query(Asset).count() == 0
+    seed_demo(session, as_of=date(2026, 12, 10))
+    rebuilt = {a.id for a in session.query(Asset)}
+    assert rebuilt and rebuilt.isdisjoint(first)
+
+    # a "restart" with the same token keeps what visitors did since
+    stage = session.query(AssetStage).first()
+    stage.stage = "parked"
+    session.commit()
+    assert reset_demo_once(session, "2026-12-16") is False
+    assert session.get(AssetStage, stage.id).stage == "parked"
+    assert {a.id for a in session.query(Asset)} == rebuilt
+
+    # a new token resets once more; empty / "0" never resets
+    assert reset_demo_once(session, "") is False and reset_demo_once(session, "0") is False
+    assert reset_demo_once(session, "2026-12-17") is True
+    assert session.get(AppMarker, "demo_reset").value == "2026-12-17"

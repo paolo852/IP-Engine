@@ -881,3 +881,29 @@ def reset_demo(session: Session) -> int:
         session.delete(company)
     session.commit()
     return removed
+
+
+DEMO_RESET_MARKER = "demo_reset"
+
+
+def reset_demo_once(session: Session, token: str) -> bool:
+    """Reset the demo only if `token` differs from the last one applied (stored in the
+    database), so a host that restarts the container (e.g. a free plan waking up) does
+    not wipe the demo again on every start. Returns True when a reset ran."""
+    from .db.models import AppMarker
+
+    token = (token or "").strip()
+    if not token or token.lower() in ("0", "false", "no", "off"):
+        return False
+    marker = session.get(AppMarker, DEMO_RESET_MARKER)
+    if marker is not None and marker.value == token:
+        return False
+    reset_demo(session)
+    marker = session.get(AppMarker, DEMO_RESET_MARKER)
+    if marker is None:
+        session.add(AppMarker(key=DEMO_RESET_MARKER, value=token[:200], set_at=datetime.now(timezone.utc)))
+    else:
+        marker.value = token[:200]
+        marker.set_at = datetime.now(timezone.utc)
+    session.commit()
+    return True

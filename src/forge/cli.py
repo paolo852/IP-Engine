@@ -618,10 +618,15 @@ def cmd_outcome(args, session: Session) -> int:
 
 
 def cmd_seed(args, session: Session) -> int:
-    from .seed import reset_demo, seed_demo
+    from .seed import reset_demo, reset_demo_once, seed_demo
 
     if args.reset:
         print(f"removed {reset_demo(session)} demo asset(s) and the demo graph")
+    elif args.reset_once:
+        if reset_demo_once(session, args.reset_once):
+            print(f"demo reset applied for token {args.reset_once!r}")
+        else:
+            print(f"demo reset for token {args.reset_once!r} already applied — skipped")
     report = seed_demo(session, policy=args.gov)
     print(report.summary())
     for err in report.errors:
@@ -1047,6 +1052,8 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("seed", help="load synthetic demo assets and score them offline")
     p.add_argument("--reset", action="store_true",
                    help="delete the demo assets + demo graph first, then rebuild the current demo")
+    p.add_argument("--reset-once", dest="reset_once", metavar="TOKEN",
+                   help="like --reset, but only once per TOKEN (remembered in the database)")
     p.set_defaults(func=cmd_seed)
 
     p = sub.add_parser("public-funding", help="load CORDIS open data (EU R&I funding) for the S1 public signal")
