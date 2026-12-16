@@ -9,3 +9,6 @@ first_renewal_year: 3
 max_term_years: 20
 # Renewals due within this many days appear on the board and on the asset page.
 window_days: 90
+# On the asset page the renewal card stays compact (deadline + suggestion) until this
+# many days before the deadline; then it opens with the decision form and a warning border.
+expand_within_days: 30

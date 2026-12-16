@@ -436,9 +436,18 @@
   <h3>Limits</h3>
   {% if card.limits %}<ul style="margin:0;padding-left:18px">{% for l in card.limits %}{{ cline(l) }}{% endfor %}</ul>
   {% else %}<p class="muted" style="margin:0">No limit stated in the texts — ask the inventor.</p>{% endif %}
-  <h3>Missing evidence {% if card.checks %}<span class="src" style="font-weight:400">· {{ card.checks | length - card.missing | length }} of {{ card.checks | length }} in place</span>{% endif %}</h3>
-  {% if card.missing %}<ul style="margin:0;padding-left:18px">{% for c in card.missing %}<li style="margin:0 0 4px"><b>{{ c.label }}</b> <span class="muted">— {{ c.how }}</span></li>{% endfor %}</ul>
-  {% else %}<p class="muted" style="margin:0">Nothing missing on the checklist.</p>{% endif %}
+  {% if card.missing %}
+  <details id="missing-evidence" style="margin-top:12px"><summary style="cursor:pointer"><b>Missing evidence</b>
+    <span class="src">· {{ card.checks | length - card.missing | length }} of {{ card.checks | length }} in place · {{ card.missing | length }} to ask:
+      {% for c in card.missing %}{{ c.label.lower() }}{% if not loop.last %}, {% endif %}{% endfor %}</span></summary>
+    <ul style="margin:6px 0 0;padding-left:18px">{% for c in card.missing %}<li style="margin:0 0 4px"><b>{{ c.label }}</b> <span class="muted">— {{ c.how }}</span></li>{% endfor %}</ul>
+    <textarea id="missing-questions" readonly hidden>Questions about "{{ asset.title }}":
+{% for c in card.missing %}- {{ c.label }}: {{ c.how }}
+{% endfor %}</textarea>
+    <button type="button" class="btn-sm secondary" data-copy="missing-questions" style="margin-top:4px">Copy the questions</button>
+    <span class="src" data-copied hidden>copied — paste them into your message to the inventor</span>
+  </details>
+  {% else %}<h3>Missing evidence</h3><p class="muted" style="margin:0">Nothing missing on the checklist.</p>{% endif %}
   {% set present = card.checks | selectattr('ok') | list %}
   {% if present %}<p class="src" style="margin:6px 0 0">In place: {% for c in present %}{{ c.label }} ({{ c.pointer }}){% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
   {% if card.hidden %}<p class="src" style="margin:6px 0 0">{{ card.hidden }} confidential document(s) are not shown to your role.</p>{% endif %}
@@ -464,7 +473,8 @@
     {% for role, e in entries %}
       {% set rels = lists_ties.get(e.company_id, []) %}{% set lc = last_contact.get(e.company_id) %}
       <div class="corow">
-        <div class="c1"><b>{{ e.name }}</b> <span class="src">· {{ role }}</span><div class="src">{{ e.hypothesis }}</div></div>
+        <div class="c1"><b>{{ e.name }}</b> <span class="src">· {{ role }}</span>{% set hp = hyp_parts(e.hypothesis) %}
+          <details class="src"><summary style="cursor:pointer">{{ hp.short }}</summary>{{ hp.rest }}</details></div>
         <div class="c2">{% if rels %}{% for r in rels[:2] %}<div><b>{{ r.type.value.replace('_', ' ') }}</b>{% if r.topic %} · {{ r.topic }}{% endif %}
             <div class="src">{{ {0: 'public record (CORDIS) · layer 0', 1: 'registered at the university · layer 1', 2: 'reported by a researcher · layer 2'}.get(r.source_layer, 'layer ' ~ r.source_layer) }}{% if r.source_layer == 2 %} · <span class="flag todo">to verify</span>{% endif %}</div></div>{% endfor %}
           {% else %}<span class="muted">no tie with the university</span>{% endif %}</div>
@@ -717,6 +727,15 @@
         document.getElementById(o.getAttribute('aria-controls')).hidden = o !== t; });
     }
     tabs.forEach(function (t) { t.addEventListener('click', function () { show(t); }); });
+    // "Copy the questions": plain text to the clipboard (falls back to selecting it).
+    document.querySelectorAll('[data-copy]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var ta = document.getElementById(b.getAttribute('data-copy')), done = b.parentNode.querySelector('[data-copied]');
+        function shown() { if (done) done.hidden = false; }
+        if (navigator.clipboard) { navigator.clipboard.writeText(ta.value).then(shown, function () { ta.hidden = false; ta.select(); }); }
+        else { ta.hidden = false; ta.select(); }
+      });
+    });
     // A link or redirect to #<anchor> inside a tab opens that tab (e.g. #dossier after an upload).
     var target = location.hash && document.getElementById(location.hash.slice(1));
     var panel = target && target.closest('[role=tabpanel]');
@@ -728,7 +747,8 @@
 <!-- renewal: an explicit decision at each deadline ------------------------->
 {% if renewal %}
 {% set days = (renewal.due_on - today).days %}
-<div class="card" id="renewal" style="margin:0;{% if days <= renewal_window and not renewal_decided %}border:2px solid var(--warn){% endif %}">
+{% set urgent = days <= renewal_expand and not renewal_decided %}
+<div class="card" id="renewal" style="margin:0;{% if urgent %}border:2px solid var(--warn){% endif %}">
   <p class="nowwho" style="color:var(--warn)">Renewal · in {{ days }} days</p>
   <h2>Deadline {{ renewal.due_on.strftime('%-d %B %Y') }}</h2>
   {% if renewal_decided %}
@@ -736,7 +756,8 @@
     {% if renewal_decided.engine_suggestion and renewal_decided.engine_suggestion != renewal_decided.decision %}<br><span class="src">Engine had suggested: {{ RENEWAL_DECISIONS[renewal_decided.engine_suggestion] }}</span>{% endif %}</p>
   {% else %}
     <p style="margin:0 0 4px">Engine's suggestion: <strong>{{ RENEWAL_DECISIONS[renewal.suggestion] if renewal.suggestion else 'none yet' }}</strong></p>
-    <ul style="margin:0 0 8px 18px;padding:0;font-size:13.5px">{% for r in renewal.reasons %}<li>{{ r }}</li>{% endfor %}</ul>
+    <details {{ 'open' if urgent }}><summary class="src" style="cursor:pointer">{{ 'Why, and the decision' if days <= renewal_window and can.renew else 'Why' }}{% if not urgent and days <= renewal_window %} · opens wide {{ renewal_expand }} days before{% endif %}</summary>
+    <ul style="margin:4px 0 8px 18px;padding:0;font-size:13.5px">{% for r in renewal.reasons %}<li>{{ r }}</li>{% endfor %}</ul>
     {% if days > renewal_window %}<p class="src">The decision opens {{ renewal_window }} days before the deadline.</p>
     {% elif can.renew %}
     <form class="form" method="post" action="/asset/{{ asset.id }}/flow/renewal">
@@ -749,6 +770,7 @@
       <div class="actions"><button type="submit">Record renewal decision</button></div>
     </form>
     {% endif %}
+    </details>
   {% endif %}
 </div>
 {% endif %}
@@ -776,7 +798,7 @@
   {% else %}
   <p class="muted" style="margin:0">{{ 'In a sprint' if stage == 'execute' else 'Closed' }} — the committee chose the path; the Engine no longer recommends.</p>
   {% endif %}
-  <p class="src" style="margin:8px 0 0">A proposal, not a decision: the committee decides after the fit gate.
+  <p class="src" style="margin:8px 0 0">{% if stage not in ('execute', 'done', 'released') %}A proposal, not a decision: the committee decides after the fit gate. {% endif %}
     {% if score and score.ventureability is not none %}Market-side score and its sources in <a href="#grounding">see grounding</a>.{% endif %}</p>
 </div>
 <!-- inventor TRL: asked early, never estimated ---------------------------->

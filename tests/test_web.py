@@ -1414,3 +1414,43 @@ def test_contamination_probe_without_a_key_says_so(client, seeded, monkeypatch):
     enz = _asset(seeded, "Enzymatic")
     r = client.post(f"/asset/{enz.id}/flow/evaluate", data={"as_of": "2023-06-30", "probe": "1"})
     assert "contamination probe not run" in r.text
+
+
+def _renewal_card(client, asset_id):
+    import re
+
+    card = client.get(f"/asset/{asset_id}").text.split('id="renewal"', 1)[1].split("<!-- facts", 1)[0]
+    return card, int(re.search(r"Renewal · in (\d+) days", card).group(1))
+
+
+def test_asset_page_is_compact_until_it_matters(client, seeded):
+    """T37: missing evidence, renewal and hypotheses fold away; nothing is lost."""
+    import re
+
+    from forge.db.models import Asset
+    from forge.web.home import hypothesis_parts
+
+    photonic = seeded.query(Asset).filter(Asset.title.like("Low-power photonic%")).one()
+    page = client.get(f"/asset/{photonic.id}").text
+    # missing evidence: one summary line, the list and copyable questions behind it
+    summary = re.search(r'<details id="missing-evidence"[^>]*><summary[^>]*>(.*?)</summary>', page, re.S).group(1)
+    assert "of 9 in place" in summary and "to ask" in summary and "measured performance" in summary
+    assert 'Questions about "Low-power photonic' in page and "Copy the questions" in page
+    # hypotheses: one line that keeps the word, the test behind a click
+    assert '<summary style="cursor:pointer">Hypothesis: ' in page
+    parts = hypothesis_parts("Hypothesis (unvalidated, not a confirmed need): A may need B — falsifiable by asking C")
+    assert parts == {"short": "Hypothesis: A may need B", "rest": "Falsifiable by asking C"}
+    assert hypothesis_parts("weak lead")["short"] == "Hypothesis: weak lead"
+
+
+def test_renewal_card_is_compact_until_the_expand_window(client, seeded):
+    from forge.db.models import Asset
+    from forge.renewal import load_renewal_config
+
+    expand = load_renewal_config("config/renewal.yaml").expand_within_days
+    for title in ("Low-power photonic%", "Enzymatic%"):  # the demo deadlines move with today's date
+        asset = seeded.query(Asset).filter(Asset.title.like(title)).one()
+        card, days = _renewal_card(client, asset.id)
+        urgent = days <= expand
+        assert ("border:2px solid var(--warn)" in card.split(">", 1)[0]) is urgent
+        assert ("<details open>" in card) is urgent and ("<details >" in card) is not urgent

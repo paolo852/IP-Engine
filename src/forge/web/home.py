@@ -62,6 +62,20 @@ def item_badge(item, today: date) -> tuple[str, str]:
     return "low", "No date"
 
 
+def hypothesis_parts(text: str | None) -> dict:
+    """A need hypothesis in two parts for the page: one line that keeps the word
+    "Hypothesis" (rule 4: never shown as a need) and, behind a click, how to test it."""
+    text = (text or "").strip()
+    body = text
+    for prefix in ("Hypothesis (unvalidated, not a confirmed need):", "Hypothesis:"):
+        if body.startswith(prefix):
+            body = body[len(prefix):].strip()
+            break
+    short, sep, rest = body.partition(" — ")
+    return {"short": f"Hypothesis: {short}", "rest": (rest[:1].upper() + rest[1:]) if sep else
+            "Not a confirmed need until a company confirms it in an interview."}
+
+
 def register_home_routes(app: FastAPI, *, session_factory, principal_fn, gov, can, templates, cfgs: dict,
                          min_coverage: float) -> None:
     from ..renewal import DECISIONS, load_renewal_config, renewal_brief, renewals_due
@@ -118,6 +132,7 @@ def register_home_routes(app: FastAPI, *, session_factory, principal_fn, gov, ca
     templates.env.globals["nav_counts"] = nav_counts
     templates.env.globals["role_label"] = lambda role: ROLE_LABELS.get(role, role)
     # One colour per Engine recommendation, the same on every page (T36).
+    templates.env.globals["hyp_parts"] = hypothesis_parts
     templates.env.globals["REC_PILL"] = {"advance": "sprint", "investigate": "watch", "park": "park", "release": "park"}
 
     def _base(principal, nav: str, **kw) -> dict:

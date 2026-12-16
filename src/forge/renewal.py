@@ -35,6 +35,7 @@ class RenewalConfig:
     first_renewal_year: int
     max_term_years: int
     window_days: int
+    expand_within_days: int = 30
 
 
 def load_renewal_config(path: str = "config/renewal.yaml") -> RenewalConfig:
@@ -44,11 +45,14 @@ def load_renewal_config(path: str = "config/renewal.yaml") -> RenewalConfig:
             first_renewal_year=int(data.get("first_renewal_year", 3)),
             max_term_years=int(data.get("max_term_years", 20)),
             window_days=int(data.get("window_days", 90)),
+            expand_within_days=int(data.get("expand_within_days", 30)),
         )
     except (TypeError, ValueError) as exc:
         raise ConfigError(f"renewal config values must be integers: {exc}") from exc
     if not 1 <= cfg.first_renewal_year < cfg.max_term_years:
         raise ConfigError("renewal 'first_renewal_year' must be between 1 and max_term_years")
+    if not 0 <= cfg.expand_within_days <= cfg.window_days:
+        raise ConfigError("renewal 'expand_within_days' must be between 0 and window_days")
     return cfg
 
 

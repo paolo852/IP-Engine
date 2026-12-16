@@ -256,6 +256,7 @@ def asset_flow_context(session, asset, principal, can, cfgs: dict, *, today: dat
         # renewal (Excellence §1.2.5, "At renewal")
         "renewal": renewal,
         "renewal_window": renewal_cfg.window_days,
+        "renewal_expand": renewal_cfg.expand_within_days,
         "renewal_decided": next((r for r in renewals if renewal and r.due_on == renewal.due_on), None),
         "renewals": renewals,
         "RENEWAL_DECISIONS": DECISIONS,

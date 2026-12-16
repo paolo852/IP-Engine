@@ -2,5 +2,5 @@
 <p style="margin:0 0 4px;font-size:13.5px">{{ priority.headline }}</p>
 {% if priority.strong %}<p style="margin:0 0 2px;font-size:13px"><span class="ok">Strong:</span>
   {% for f in priority.strong %}{{ f.label.lower() }} — <span title="{{ f.basis }}">{{ f.says }}</span>{% if not loop.last %}; {% endif %}{% endfor %}</p>{% endif %}
-{% if priority.weak %}<p style="margin:0;font-size:13px"><span class="no">Weak:</span>
+{% if priority.weak %}<p style="margin:0;font-size:13px"><span class="no">Weakest:</span>
   {{ priority.weak.label.lower() }} — <span title="{{ priority.weak.basis }}">{{ priority.weak.says }}</span></p>{% endif %}

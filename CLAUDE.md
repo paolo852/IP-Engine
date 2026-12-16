@@ -370,6 +370,10 @@ Production track (reliability plan, "before any real data"):
   Priority gains a plain headline, the two strongest and the weakest known factor; Factor.says = plain wording (record
   pointer kept in basis, shown on hover); scoring.describe_market_pull turns the market_pull rationale into words (tested
   against the real format); "To find out next" links to the place on the asset page where it is filled (ANCHORS).
+- **T37** A shorter asset page. Done: missing evidence folds into one line (n of 9 in place · what to ask) with the
+  list and a "Copy the questions" text for the inventor behind it; the renewal card stays compact (deadline +
+  suggestion) until config/renewal.yaml `expand_within_days` (30), then opens with the form and the warning border;
+  need hypotheses show one line that keeps "Hypothesis:" (rule 4) with the falsification test behind a click.
 ---
 ## 9. Test fixtures
 Public patent **US10041971B2** (diamond NV-centre scanning sensor) is the standard
