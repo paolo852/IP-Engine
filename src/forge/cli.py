@@ -41,6 +41,7 @@ COMMAND_PERMISSIONS = {
     "ingest-epo": "ingest",
     "ingest-cordis": "ingest",
     "import": "import_records",
+    "screening": "screening",
     "graph-cordis": "ingest",
     "graph": "view_graph",
     "hypotheses": "match",
@@ -661,6 +662,42 @@ def cmd_public_funding(args, session) -> int:
     return 0
 
 
+def cmd_screening(args, session: Session) -> int:
+    """T41: load the CORDIS exports, read public summaries, export the Result Cards."""
+    from . import screening as sc
+    from .connectors.http import UrllibTransport
+    from .db.models import ScreeningRecord as R
+
+    cfg = sc.load_screening_config("config/screening.yaml")
+    by = os.environ.get("FORGE_USER") or "cli"
+    try:
+        if args.action == "load":
+            if args.if_empty and sc.last_load(session):
+                print("screening already loaded")
+                return 0
+            rep = sc.load(session, cfg, by=by, folder=args.folder)
+            for code, c in rep.counts.items():
+                print(f"  {code}: {c['repaired_rows']} rows repaired, {c['unreadable_rows']} unreadable")
+            print(f"{rep.added} added, {rep.updated} updated")
+        elif args.action == "read":
+            q = sc.query(cfg, view=args.view).where(R.summary.is_(None), R.synthetic.is_(False)).order_by(R.project_id)
+            out = sc.read_many(session, list(session.scalars(q.limit(args.limit))), cfg, UrllibTransport(), by=by)
+            print(f"{out['read']} summaries read, {out['none']} without one")
+        elif args.action == "audit":
+            print(f"{sc.draw_audit(session, cfg)} projects drawn")
+            session.commit()
+        else:
+            with open(args.out, "w", encoding="utf-8-sig", newline="") as fh:
+                fh.write(sc.to_csv(session.scalars(sc.query(cfg, view=args.view).order_by(R.end_date.desc())), cfg))
+            print(f"written {args.out}")
+        for label, n, _ in sc.funnel(session, cfg):
+            print(f"  {label}: {n}")
+    except sc.ScreeningError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def cmd_serve(args, session) -> int:
     import uvicorn
 
@@ -1062,6 +1099,21 @@ def build_parser() -> argparse.ArgumentParser:
     pl.add_argument("--file", help="a CORDIS projects export: the zip, project.csv or project.json")
     pl.add_argument("--url", help="override the export URL in config/streams.yaml")
     pl.set_defaults(func=cmd_public_funding, needs_db=False)
+
+    p = sub.add_parser("screening", help="bulk screening of EU health project results from CORDIS (T41)")
+    sub_sc = p.add_subparsers(dest="action", required=True)
+    views = ["candidates", "outputs", "keep", "audit", "all"]
+    a = sub_sc.add_parser("load", help="download the official exports (or --folder with the same files)")
+    a.add_argument("--folder")
+    a.add_argument("--if-empty", action="store_true", help="do nothing when a load is already recorded")
+    a = sub_sc.add_parser("read", help="read the public summaries from CORDIS, one page at a time")
+    a.add_argument("--view", choices=views, default="audit")
+    a.add_argument("--limit", type=int, default=50)
+    sub_sc.add_parser("audit", help="draw the random audit sample")
+    a = sub_sc.add_parser("export", help="write the Result Cards to a CSV file")
+    a.add_argument("out")
+    a.add_argument("--view", choices=views, default="candidates")
+    p.set_defaults(func=cmd_screening)
 
     p = sub.add_parser("serve", help="run the demo web UI")
     # Defaults come from the environment so a container can just run `forge serve`.

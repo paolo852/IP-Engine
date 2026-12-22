@@ -624,6 +624,11 @@ def seed_demo(
         errors.append(f"need-matching demo: {exc}")
 
     try:
+        _seed_screening(session)
+    except Exception as exc:  # noqa: BLE001 - the demo still works without it
+        session.rollback()
+        errors.append(f"EU results demo: {exc}")
+    try:
         _seed_ip_check(session)
     except Exception as exc:  # noqa: BLE001 - the demo still works without it
         session.rollback()
@@ -913,6 +918,55 @@ def reset_demo_once(session: Session, token: str) -> bool:
         marker.set_at = datetime.now(timezone.utc)
     session.commit()
     return True
+
+
+_DEMO_SCREENING = [
+    # invented projects: number, acronym, title, plan, outputs, partners (name, type, country, hospital), summary
+    ("SYN-0001", "CARDIOWATCH", "Wearable patch for early detection of heart failure (synthetic)",
+     "We will develop a wearable patch and a decision support algorithm that warns clinicians when a patient with heart failure "
+     "is getting worse. A clinical study in two hospitals will test it.",
+     [("Working prototype of the wearable patch with firmware", "Demonstrators, pilots, prototypes"),
+      ("Trained algorithm for early warning, with documentation", "Demonstrators, pilots, prototypes")],
+     [("Example University of Technology", "HES", "IT"), ("Example City Hospital", "PUB", "ES"), ("Example Devices Ltd", "PRC", "IE")],
+     "The patch was built and used by 42 patients in a feasibility study at the partner hospital. A patent application was filed. "
+     "The certification as a medical device has not started."),
+    ("SYN-0002", "SEPSIQUICK", "Point-of-care diagnostic test for sepsis (synthetic)",
+     "The project aims at a point-of-care diagnostic test that finds sepsis biomarkers in one hour.",
+     [("Assay kit prototype for three biomarkers", "Demonstrators, pilots, prototypes")],
+     [("Example Institute of Biomedicine", "REC", "DE"), ("Example Diagnostics GmbH", "PRC", "DE")], None),
+    ("SYN-0003", "HOMEREHAB", "Integrated care pathway for stroke rehabilitation at home (synthetic)",
+     "We will design an integrated care pathway for stroke patients and a mobile app for exercises at home.",
+     [], [("Example University of Health Sciences", "HES", "PT")], None),
+]
+
+
+def _seed_screening(session: Session) -> None:
+    """Three invented projects in the EU results screening, only while no real load exists."""
+    from datetime import timedelta
+
+    from . import screening as sc
+    from .db.models import ScreeningRecord
+
+    if sc.last_load(session) or session.query(ScreeningRecord).first():
+        return
+    cfg = sc.load_screening_config()
+    found = {}
+    for i, (pid, acr, title, plan, outs, orgs, _s) in enumerate(_DEMO_SCREENING):
+        found[pid] = {
+            "project_id": pid, "programme": "H2020", "scope": "health", "acronym": acr, "title": title, "objective": plan,
+            "topic": "SYNTHETIC-TOPIC", "topic_title": "Invented topic", "scheme": "RIA", "status": "CLOSED",
+            "start_date": date.today() - timedelta(days=1900), "end_date": date.today() - timedelta(days=400 + 90 * i), "fields": [],
+            "partners": [{"name": n, "type": t, "role": "participant" if k else "coordinator", "country": c, "nuts": "",
+                          "hospital": sc.is_hospital(n, cfg)} for k, (n, t, c) in enumerate(orgs)],
+            "outputs": [{"title": t, "type": ty, "url": "", "kind": "output"} for t, ty in outs]}
+    sc.store(session, found, cfg, synthetic=True)
+    for pid, *_rest, summary in _DEMO_SCREENING:
+        rec = session.query(ScreeningRecord).filter_by(project_id=pid).one()
+        rec.url = ""  # no CORDIS page exists for an invented project
+        if summary:
+            rec.summary, rec.summary_read_at = summary, datetime.now(timezone.utc)
+        sc.refresh(rec, cfg)
+    session.commit()
 
 
 def _seed_ip_check(session: Session) -> None:

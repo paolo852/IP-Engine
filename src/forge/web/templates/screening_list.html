@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}EU results — FORGE{% endblock %}
+{% macro opt(v, label, cur) %}<option value="{{ v }}" {{ 'selected' if v | string == cur }}>{{ label }}</option>{% endmacro %}
+{% block content %}
+<style>
+  .fun { display:flex; flex-wrap:wrap; gap:0; margin:0 0 20px; border:1px solid var(--line); border-radius:12px; background:#fff; overflow:hidden; }
+  .fun > * { flex:1 1 110px; padding:12px 14px; border-right:1px solid var(--line); font-size:12.5px; color:#475569; text-decoration:none; }
+  .fun b { display:block; font-size:21px; color:var(--ink); font-variant-numeric:tabular-nums; } .fun a:hover { background:#f8fafc; }
+  .filters { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; align-items:end; margin-bottom:14px; }
+  .filters label { font-size:12.5px; color:#475569; min-width:0; } .filters input, .filters select { width:100%; margin-top:3px; }
+  .scroll { overflow-x:auto; }
+</style>
+<h2 class="page">EU results</h2>
+<p class="lead">EU health projects from CORDIS that have ended or end within six months, each with a {{ term('result_card', 'Result Card') }} drafted by the Engine. You decide what is worth keeping. The list is in date order: it is not a ranking.</p>
+{% if error %}<p class="flash bad" role="alert">{{ error }}</p>{% endif %}
+{% if note %}<p class="flash good">{{ note }}</p>{% endif %}
+{% if not load %}<p class="banner">These are invented examples. The real projects appear after the first load from CORDIS (<code>forge screening load</code>).</p>{% endif %}
+<div class="fun">{% for label, n, v in funnel %}{% if v %}<a href="/screening?view={{ v }}"><b>{{ '{:,}'.format(n) }}</b>{{ label }}</a>{% else %}<div><b>{{ '{:,}'.format(n) }}</b>{{ label }}</div>{% endif %}{% endfor %}</div>
+
+{% if f.view == 'audit' %}
+<div class="card" style="margin-bottom:18px">
+  <h2>Audit sample</h2>
+  {% if audit.size %}
+  <p>{{ audit.done }} of {{ audit.size }} reviewed, drawn at random from {{ audit.candidates }} projects to screen.</p>
+  {% if audit.done %}<table>
+    <tr><td>Worth keeping</td><td>{{ audit.kept.text() }}</td></tr>
+    <tr><td>The Engine named the right result type</td><td>{{ audit.type.text() }}</td></tr>
+    <tr><td>The Engine gave the same clinical level</td><td>{{ audit.level.text() }}</td></tr>
+    <tr><td>Clinical level within one step</td><td>{{ audit.level_near.text() }}</td></tr>
+    {% for why, n in audit.reasons %}<tr><td>Excluded: {{ why | lower }}</td><td>{{ n }}</td></tr>{% endfor %}
+  </table>
+  <p class="src">Reviewers see the Engine's proposal, so agreement can be a little too high.</p>{% endif %}
+  {% else %}<p>A random sample tells you how many projects are worth keeping and how often the Engine is right.</p>{% endif %}
+  {% if can_edit and not audit.done %}<form method="post" action="/screening/audit"><button type="submit" class="{{ 'secondary' if audit.size }}">{{ 'Draw again' if audit.size else 'Draw ' ~ cfg.audit.size ~ ' projects' }}</button></form>{% endif %}
+</div>
+{% endif %}
+
+<form method="get" action="/screening" class="filters">
+  <label>Show<select name="view">{% for k, l in views.items() %}{{ opt(k, l, f.view) }}{% endfor %}</select></label>
+  <label>Words<input type="search" name="q" value="{{ f.q }}" placeholder="e.g. stroke rehabilitation"></label>
+  <label>Result type<select name="result_type"><option value="">Any</option>{% for k, t in cfg.result_types.items() %}{{ opt(k, t.label, f.result_type) }}{% endfor %}{{ opt('none', 'Not identified', f.result_type) }}</select></label>
+  <label>Clinical level<select name="level"><option value="">Any</option>{% for k in cfg.clinical_levels %}{{ opt(k, 'C' ~ k, f.level) }}{% endfor %}</select></label>
+  <label>Country<select name="country"><option value="">Any</option>{% for c in countries %}{{ opt(c, c, f.country) }}{% endfor %}</select></label>
+  <label>Route<select name="route"><option value="">Any</option>{% for k, l in cfg.routes.items() %}{{ opt(k, l, f.route) }}{% endfor %}</select></label>
+  <label>Programme<select name="programme"><option value="">Both</option>{% for p in cfg.programmes %}{{ opt(p.code, p.label, f.programme) }}{% endfor %}</select></label>
+  <button type="submit">Filter</button>
+</form>
+<p class="src">{{ '{:,}'.format(total) }} project{{ '' if total == 1 else 's' }} · <a href="/screening.csv?{{ qs }}">Download as CSV</a>{% if load %} · CORDIS open data, loaded {{ load.at.strftime('%-d %b %Y') }}{% endif %}</p>
+{% if rows %}
+<div class="scroll"><table>
+  <thead><tr><th>Project</th><th>Result type</th><th>{{ term('clinical_level', 'Clinical') }}</th><th>Outputs</th><th>Route</th><th>Ended</th><th>Triage</th></tr></thead>
+  <tbody>{% for r in rows %}
+  <tr><td style="min-width:260px"><a class="asset" href="/screening/{{ r.project_id }}">{{ r.acronym or r.project_id }}</a>{% if r.synthetic %} <span class="flag todo">synthetic</span>{% endif %}<div class="src">{{ r.title }}</div>{% if r.set_aside %}<div class="src">Set aside: {{ r.set_aside | join('; ') }}</div>{% endif %}</td>
+    <td>{% if r.person_type %}{{ cfg.result_types[r.person_type].label if r.person_type != 'none' else 'Not identified' }}<div class="src">confirmed by a person</div>{% elif r.result_type %}{{ cfg.result_types[r.result_type].label }}<div class="src">{{ r.card.types[0].confidence }} confidence</div>{% else %}<span class="src">not identified</span>{% endif %}</td>
+    <td>C{{ r.person_level if r.person_level is not none else r.clinical_level }}</td>
+    <td class="score">{{ r.card.outputs }}</td>
+    <td style="font-size:13.5px">{{ cfg.routes[r.route or r.card.route.key] }}{% if not r.route %}<div class="src">suggested</div>{% endif %}</td>
+    <td class="src" style="white-space:nowrap">{{ r.end_date.strftime('%b %Y') if r.end_date else '—' }}</td>
+    <td>{% if r.triage %}<span class="pill {{ {'keep':'sprint','exclude':'watch','doubt':'park'}[r.triage] }}">{{ cfg.triage[r.triage] }}</span>{% else %}<span class="src">—</span>{% endif %}</td></tr>
+  {% endfor %}</tbody>
+</table></div>
+{% if pages > 1 %}<p>{% if page > 1 %}<a href="/screening?{{ qs }}&amp;page={{ page - 1 }}">&larr; Newer</a> · {% endif %}Page {{ page }} of {{ pages }}{% if page < pages %} · <a href="/screening?{{ qs }}&amp;page={{ page + 1 }}">Older &rarr;</a>{% endif %}</p>{% endif %}
+{% else %}<p class="card empty">No project matches these filters.</p>{% endif %}
+{% endblock %}

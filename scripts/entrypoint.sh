@@ -23,12 +23,22 @@ fi
 # written atomically (.part then rename) and the app picks it up on the next request
 # that needs it (the index is keyed on the file's mtime); until then S1 public funding
 # and CORDIS company discovery simply have no corpus, as when the variable is off.
-if [ "${FORGE_PUBLIC_FUNDING}" = "1" ] && [ ! -f data/cordis_projects.jsonl.gz ]; then
-  echo "[entrypoint] loading EU public-funding corpus from CORDIS in the background..."
-  ( nice -n 10 forge public-funding load \
+#   FORGE_SCREENING=1 -> load the EU health projects for the screening (T41), once per database.
+# Both jobs run one after the other, never together: a small host has little memory.
+(
+  if [ "${FORGE_PUBLIC_FUNDING}" = "1" ] && [ ! -f data/cordis_projects.jsonl.gz ]; then
+    echo "[entrypoint] loading EU public-funding corpus from CORDIS in the background..."
+    nice -n 10 forge public-funding load \
       && echo "[entrypoint] CORDIS corpus ready" \
-      || echo "[entrypoint] CORDIS download failed (continuing without it)" ) &
-fi
+      || echo "[entrypoint] CORDIS download failed (continuing without it)"
+  fi
+  if [ "${FORGE_SCREENING}" = "1" ]; then
+    echo "[entrypoint] loading the EU results screening in the background..."
+    FORGE_ROLE=admin nice -n 10 forge screening load --if-empty \
+      && echo "[entrypoint] screening ready" \
+      || echo "[entrypoint] screening load failed (continuing without it)"
+  fi
+) &
 
 #   FORGE_RESET_DEMO=<token> -> delete and rebuild the synthetic demo ONCE per token (the
 # last token applied is kept in the database, so restarts do not reset again). Change the

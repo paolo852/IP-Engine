@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}{{ r.acronym }} — EU results — FORGE{% endblock %}
+{% macro ev(items) %}<ul class="ev">{% for e in items %}<li>“{{ e.quote }}”<div class="src">{% if e.url %}<a href="{{ e.url }}" rel="noopener noreferrer" target="_blank">{{ sc.SOURCE_LABELS[e.source] }}</a>{% else %}{{ sc.SOURCE_LABELS[e.source] }}{% endif %}</div></li>{% endfor %}</ul>{% endmacro %}
+{% macro conf(c) %}<span class="flag todo" title="{{ cfg.confidence[c] }}">{{ c }} confidence</span>{% endmacro %}
+{% macro sig(title, items, words) %}<h3>{{ title }}</h3>{% if items %}{% for s in items %}<details class="sg"><summary>{{ words[s.key].label }} {{ conf(s.confidence) }}</summary>{{ ev(s.evidence) }}</details>{% endfor %}{% else %}<p class="src">Nothing found in CORDIS. That is not evidence that there is none.</p>{% endif %}{% endmacro %}
+{% block content %}
+<style>
+  .ev { list-style:none; margin:6px 0 10px; padding:0; } .ev li { padding:6px 0 6px 12px; border-left:3px solid var(--line); margin-bottom:8px; font-size:13.5px; overflow-wrap:anywhere; }
+  .sg { margin:6px 0; } .sg > summary { cursor:pointer; font-size:14px; }
+  .card { min-width:0; } .card li, .card p { overflow-wrap:anywhere; } .big { font-size:17px; font-weight:600; margin:0 0 4px; }
+  .form label { display:block; margin-top:10px; } .form select, .form input[type=text], .form input[type=url], .form textarea { width:100%; font-weight:400; margin-top:3px; }
+</style>
+<p class="back"><a href="/screening">&larr; EU results</a></p>
+<h2 class="page">{{ r.acronym }}</h2>
+<p class="lead">{{ r.title }}</p>
+{% if error %}<p class="flash bad" role="alert">{{ error }}</p>{% endif %}
+{% if note %}<p class="flash good">{{ note }}{% if next %} <a href="/screening/{{ next.project_id }}">Next in the audit sample: {{ next.acronym }}</a>{% endif %}</p>{% endif %}
+{% if r.synthetic %}<p class="banner">Invented example, not a real project.</p>{% endif %}
+{% if r.set_aside %}<p class="banner">Set aside by the rules: {{ r.set_aside | join('; ') }}. You can still review it.</p>{% endif %}
+<div class="cols"><div class="main-col">
+  <div class="card">
+    <h2>What the result may be</h2>
+    {% if c.types %}<p class="big">{{ cfg.result_types[c.types[0].key].label }} {{ conf(c.types[0].confidence) }}</p>{{ ev(c.types[0].evidence) }}
+      {% if c.types | length > 1 %}<details class="sg"><summary>Could also be: {% for t in c.types[1:] %}{{ cfg.result_types[t.key].label | lower }}{{ ', ' if not loop.last }}{% endfor %}</summary>{% for t in c.types[1:] %}<h3>{{ cfg.result_types[t.key].label }} {{ conf(t.confidence) }}</h3>{{ ev(t.evidence) }}{% endfor %}</details>{% endif %}
+    {% else %}<p>No clear result type in the texts read so far.</p>{% endif %}
+    <h3>Delivered outputs</h3>
+    {% set outs = r.outputs | selectattr('kind', 'equalto', 'output') | list %}
+    {% if outs %}<ul>{% for o in outs %}<li>{% if o.url %}<a href="{{ o.url }}" rel="noopener noreferrer" target="_blank">{{ o.title | truncate(260) }}</a>{% else %}{{ o.title | truncate(260) }}{% endif %}</li>{% endfor %}</ul>{% else %}<p class="src">None recognised among the public deliverables.</p>{% endif %}
+    <h3>What the project reported</h3>
+    {% if r.summary %}<details class="sg"><summary>Work performed and main results</summary><p style="font-size:14px">{{ r.summary }}</p></details><p class="src">Read {{ r.summary_read_at.strftime('%-d %b %Y') }}{% if r.summary_url %} from <a href="{{ r.summary_url }}" rel="noopener noreferrer" target="_blank">CORDIS</a>{% endif %}</p>
+    {% else %}<p>Not read yet. The plan below says what the project wanted to do, not what it achieved.</p>
+      {% if can_edit and not r.synthetic %}<form method="post" action="/screening/{{ r.project_id }}/read"><button type="submit" data-busy="Reading CORDIS…">Read the public summary</button></form>{% endif %}{% endif %}
+    <details class="sg"><summary>The project's plan</summary><p style="font-size:14px">{{ r.objective }}</p></details>
+  </div>
+  <div class="card">
+    <h2>How close it came to a clinic</h2>
+    <p class="big">C{{ c.clinical.level }} · {{ cfg.clinical_levels[c.clinical.level] }}{% if c.clinical.evidence %} {{ conf(c.clinical.confidence) }}{% endif %}</p>
+    {{ ev(c.clinical.evidence) }}
+    {% if c.clinical.hospitals %}<p class="src">Hospitals among the partners, by name: {{ c.clinical.hospitals | join('; ') }}</p>{% endif %}
+    {{ sig('What the project says about maturity', c.maturity, cfg.maturity_words) }}
+  </div>
+  <div class="card">
+    <h2>Rights, data and rules to check</h2>
+    {{ sig('For the experts to verify', c.flags, cfg.flags) }}
+    {{ sig('Signs of exploitation', c.exploitation, cfg.exploitation_words) }}
+  </div>
+</div><div class="side-col">
+  <div class="card">
+    <h2>Suggested route</h2>
+    <p class="big">{{ cfg.routes[c.route.key] }}</p><p>Because {{ c.route.why }}.</p>
+    <h3>Open questions</h3><ul>{% for q in c.questions %}<li>{{ q }}</li>{% endfor %}</ul>
+  </div>
+  <div class="card form" id="triage">
+    <h2>Your triage</h2>
+    {% if r.triage %}<p><span class="pill {{ {'keep':'sprint','exclude':'watch','doubt':'park'}[r.triage] }}">{{ cfg.triage[r.triage] }}</span>{% if r.reason %} {{ cfg.exclusion_reasons[r.reason] }}{% endif %}{% if r.next_action %}<br>Next: {{ r.next_action }}{% endif %}</p><p class="src">{{ r.reviewed_by }}, {{ r.reviewed_at.strftime('%-d %b %Y') }}{% if r.link %} · <a href="{{ r.link }}" rel="noopener noreferrer" target="_blank">other source</a>{% endif %}</p>{% endif %}
+    {% if can_edit %}
+    <form method="post" action="/screening/{{ r.project_id }}/review">
+      <label>Decision<select name="triage" required><option value="">Choose…</option>{% for k, l in cfg.triage.items() %}<option value="{{ k }}" {{ 'selected' if k == r.triage }}>{{ l }}</option>{% endfor %}</select></label>
+      <label>If excluded, why<select name="reason"><option value="">—</option>{% for k, l in cfg.exclusion_reasons.items() %}<option value="{{ k }}" {{ 'selected' if k == r.reason }}>{{ l }}</option>{% endfor %}</select></label>
+      <label>If kept, the route<select name="route"><option value="">—</option>{% for k, l in cfg.routes.items() %}<option value="{{ k }}" {{ 'selected' if k == r.route }}>{{ l }}</option>{% endfor %}</select></label>
+      <label>Next action <span class="hint">unless excluded</span><input type="text" name="next_action" value="{{ r.next_action or '' }}" maxlength="300"></label>
+      <label>Result type, in your view<select name="person_type" {{ 'required' if r.audit_batch }}><option value="">{{ 'Choose…' if r.audit_batch else '—' }}</option>{% for k, t in cfg.result_types.items() %}<option value="{{ k }}" {{ 'selected' if k == r.person_type }}>{{ t.label }}</option>{% endfor %}<option value="none" {{ 'selected' if r.person_type == 'none' }}>No identifiable type</option></select></label>
+      <label>Clinical level, in your view<select name="person_level" {{ 'required' if r.audit_batch }}><option value="">{{ 'Choose…' if r.audit_batch else '—' }}</option>{% for k, l in cfg.clinical_levels.items() %}<option value="{{ k }}" {{ 'selected' if k == r.person_level }}>C{{ k }} · {{ l }}</option>{% endfor %}</select></label>
+      <label>Other source <span class="hint">e.g. its page on the Horizon Results Platform</span><input type="url" name="link" value="{{ r.link or '' }}" placeholder="https://"></label>
+      <label>Note <span class="hint">no names of people</span><textarea name="note" rows="2">{{ r.note or '' }}</textarea></label>
+      <div class="actions"><button type="submit">Save</button></div>
+    </form>
+    {% if r.asset_id %}<p style="margin-top:12px"><a href="/asset/{{ r.asset_id }}">Open the asset</a></p>{% elif r.triage == 'keep' %}<form method="post" action="/screening/{{ r.project_id }}/promote" style="margin-top:12px"><button type="submit" class="secondary">Open as an asset</button></form>{% endif %}
+    {% endif %}
+    {% if r.history %}<details class="sg"><summary>History</summary><ul>{% for h in r.history | reverse %}<li class="src">{{ h.at[:10] }} · {{ h.by }}: {{ h.what }}</li>{% endfor %}</ul></details>{% endif %}
+  </div>
+  <div class="card">
+    <h2>The project</h2>
+    <p>{% if r.url %}<a href="{{ r.url }}" rel="noopener noreferrer" target="_blank">CORDIS {{ r.project_id }}</a>{% else %}{{ r.project_id }}{% endif %} · {{ r.scheme }} · {{ r.status | lower }}<br>{{ r.start_date or '?' }} to {{ r.end_date or '?' }}</p>
+    <p class="src">{{ r.topic }}{% if r.topic_title %}: {{ r.topic_title }}{% endif %}</p>
+    <h3>Partners</h3><details class="sg" {{ 'open' if r.partners | length <= 8 }}><summary>{{ r.partners | length }} organisations, {{ r.countries | length }} countries</summary><ul>{% for p in r.partners %}<li style="font-size:13.5px">{{ p.name }} ({{ p.country }}){% if p.role == 'coordinator' %} · coordinator{% endif %}{% if p.hospital %} · hospital{% endif %}</li>{% endfor %}</ul></details>
+    <p class="src">{% if r.synthetic %}Synthetic data{% else %}Source: CORDIS, European Union, CC BY 4.0{% endif %}</p>
+  </div>
+</div></div>
+{% endblock %}

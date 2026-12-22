@@ -267,6 +267,7 @@
     <a class="item {{ 'on' if nav == 'workspace' else '' }}" href="/workspace">Matching Workspace {% if nc.get('triage') %}<span class="count">{{ nc['triage'] }}</span>{% endif %}</a>
     <a class="item {{ 'on' if nav == 'priorities' else '' }}" href="/priorities">Shortlist</a>
     {% if role_can is defined and (role_can(principal.role, 'ip_case') or role_can(principal.role, 'ip_review') or role_can(principal.role, 'decide')) %}<a class="item {{ 'on' if nav == 'ipchecks' else '' }}" href="/ip-checks">IP checks</a>{% endif %}
+    <a class="item {{ 'on' if nav == 'screening' else '' }}" href="/screening">EU results</a>
     {% set analysis_on = nav in ('diagnosis', 'usefulness', 'pilots') %}
     {% set show_pilot = role_can is defined and (role_can(principal.role, 'pilot') or role_can(principal.role, 'pilot_expert')) %}
     <details class="navgrp" {{ 'open' if analysis_on or (UI is defined and principal.role in UI.analysis_open_for) }}>

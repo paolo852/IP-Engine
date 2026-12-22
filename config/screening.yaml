@@ -1,0 +1,132 @@
+# T41 — bulk screening of EU project results in health (docs/screening.md).
+# Data: CORDIS open-data exports (CC BY 4.0). Organisation level only: no people, no contacts.
+# Everything the Engine writes on a Result Card is a hypothesis with its quote; people triage.
+programmes:
+  - code: H2020
+    label: Horizon 2020, Societal Challenges
+    projects_url: https://cordis.europa.eu/data/cordis-h2020projects-csv.zip
+    deliverables_url: https://cordis.europa.eu/data/cordis-h2020projectDeliverables-csv.zip
+    in_scope: ["H2020-EU.3."]          # Pillar III
+    health: ["H2020-EU.3.1."]
+  - code: HORIZON
+    label: Horizon Europe, Pillar II
+    projects_url: https://cordis.europa.eu/data/cordis-HORIZONprojects-csv.zip
+    deliverables_url: https://cordis.europa.eu/data/cordis-HORIZONprojectDeliverables-csv.zip
+    in_scope: ["HORIZON.2."]
+    health: ["HORIZON.2.1"]
+
+# Projects of the other parts are kept when CORDIS itself files them under one of these fields of
+# science (EuroSciVoc). Public health and nutrition are left out: mostly food, farming and policy.
+medical_fields:
+  - medical and health sciences/clinical medicine
+  - medical and health sciences/medical biotechnology
+  - medical and health sciences/basic medicine/pharmacology and pharmacy
+  - engineering and technology/medical engineering
+
+# Set aside = shown apart with the reason, never deleted. Not a verdict on eligibility.
+set_aside:
+  no_result_schemes: [CSA, HORIZON-CSA, HORIZON-JU-CSA, IMI2-CSA, ERA-NET-Cofund, COFUND, COFUND-EJP, HORIZON-COFUND, SME-1, HORIZON-AG, PPI]
+  require_finished: true
+  finishing_within_days: 180           # a project about to end can already be looked at
+  owner_types: [HES, REC, PUB]         # universities, research bodies, public bodies (many hospitals)
+
+hospital_words: [hospital, hospitals, "*hospital", hospitalier, hospitaliere, hospitaliers, hospitalario, hospitalar, hopital, hopitaux, hospices civils, "*klinik", "*kliniken", "*klinikum",
+  "*krankenhaus", charite, clinic, clinica, clinique, cliniques, ospedale, ospedaliera, ospedaliero, ospedali, policlinico, irccs, azienda sanitaria, "*ziekenhuis", "*ziekenhuizen",
+  "medisch centrum", umc, "*sygehus", "*sjukhus", "*sjukhuset", "*sairaala", "*sairaanhoitopiiri", "*sykehus", szpital, nemocnice, nemocnica, bolnica, bolnisnica, spital, spitalul, korhaz,
+  klinicki centar, klinicni center, medical center, medical centre, nhs trust, nhs foundation trust, health service executive, nosokomeio]
+
+texts:
+  max_objective: 5000
+  max_outputs: 15
+  max_quote: 320
+
+# Points per distinct phrase, by where it was found; the type with most points is proposed first.
+min_type_points: 2                     # one passing mention in the plan proposes nothing
+type_points: {title: 3, output: 3, summary: 2, objective: 1}
+
+# Order matters only for ties. Phrases match whole words, any case; "*" ends a prefix.
+result_types:
+  samd: {label: Software as a medical device or clinical decision support, words: ["decision support", "decision-support", "medical software", "software as a medical device", "clinical software", "computer-aided diagnos*", "computer aided diagnos*"]}
+  ai: {label: Algorithm or AI model, words: ["algorithm*", "machine learning", "deep learning", "artificial intelligence", "predictive model*", "prediction model*", "neural network*", "in silico model*"]}
+  ivd: {label: In vitro diagnostic, words: ["in vitro diagnostic*", "in-vitro diagnostic*", "diagnostic test*", "diagnostic kit*", "point-of-care", "point of care", "assay*", "immunoassay*", "liquid biopsy", "lab-on-a-chip", "diagnostic platform*", "companion diagnostic*"]}
+  biomarker: {label: Biomarker or signature, words: ["biomarker*", "gene signature*", "molecular signature*", "prognostic marker*", "biosignature*"]}
+  medtech: {label: Medical device or equipment, words: ["medical device*", "implant", "implants", "implantable", "prosthe*", "exoskeleton*", "catheter*", "endoscop*", "wearable*", "stent*", "surgical robot*", "surgical instrument*", "ultrasound", "imaging system*", "scanner*", "biosensor*", "ventilator*", "laser*"]}
+  digital: {label: Digital health tool or app, words: ["mobile app*", "smartphone app*", "ehealth", "e-health", "mhealth", "m-health", "telemedicine", "telehealth", "telemonitoring", "remote monitoring", "serious game*", "virtual reality", "digital tool*", "digital health", "web-based tool*", "digital platform*"]}
+  therapy: {label: Therapy or drug candidate, words: ["drug candidate*", "vaccine*", "gene therap*", "cell therap*", "monoclonal antibod*", "therapeutic candidate*", "small molecule*", "advanced therap*", "nanomedicine*", "drug delivery", "repurpos*", "immunotherap*"]}
+  care_model: {label: Care model or clinical pathway, words: ["care model*", "care pathway*", "clinical pathway*", "integrated care", "clinical guideline*", "treatment protocol*", "care programme*", "rehabilitation programme*", "training programme*", "service model*", "screening programme*"]}
+  data_tool: {label: "Data set, registry or data platform", words: ["registry", "registries", "biobank*", "data platform*", "database*", "dataset*", "data set*", "federated", "data repository", "cohort data"]}
+
+# Deliverables that look like a usable output (not plans, websites or meeting reports).
+outputs:
+  types: ["Demonstrators, pilots, prototypes", "Data sets, microdata, etc"]
+  words: ["prototype*", "demonstrator*", "software", "algorithm*", "toolkit*", "tool", "tools", "mobile app*", "application software", "device*", "kit", "kits", "assay*", "patent*", "guideline*", "database*", "platform*", "sensor*", "biomarker*", "simulator*", "model*", "vaccine*"]
+  noise: ["website", "web site", "webpage", "web page", "web portal", "newsletter*", "logo", "leaflet*", "brochure*", "flyer*", "press release*", "poster*", "dissemination", "communication plan*", "communication material*", "communication kit*",
+    "promotional", "project video*", "video", "videos", "social media", "data management plan*", "management plan*", "risk management", "ethic*", "meeting", "meetings", "workshop*", "minutes", "progress report*", "periodic report*", "recruitment", "kick-off", "collaboration platform", "collaborative platform",
+    "intranet", "project management", "consortium", "communication", "visual identity", "helsinki", "informed consent", "steering committee", "advisory board", "webinar*", "conference*", "infographic*", "quality assurance plan*", "newsletters", "exploitation plan*", "sharepoint", "requirement*", "questionnaire*", "specification*", "study protocol*", "exploitation report*", "gdpr", "dsmb", "handbook"]
+
+# C0–C5, clinical embeddedness. Only the two ends come from the programme's text; C1–C4 are
+# working definitions to confirm with the clinical partners.
+clinical_levels:
+  0: No clinical signal found in CORDIS
+  1: Patients or a clinical need are mentioned
+  2: A hospital or clinic was a project partner
+  3: Testing with patients is mentioned
+  4: Use or a pilot in a clinical setting was delivered or reported
+  5: A clinical host has committed to continue
+engine_max_level: 4                    # C5 is a commitment: only a person can record it
+clinical_words:
+  1: ["patient*", "clinical need*", "clinicians", "clinical practice", "bedside", "clinical relevance"]
+  3: ["clinical trial*", "clinical stud*", "clinical validation", "clinical investigation*", "first-in-human", "first in human", "randomi*", "phase i/ii", "phase i trial*", "phase ii trial*", "phase iii trial*", "phase 1 trial*", "phase 2 trial*", "phase 3 trial*", "phase ii stud*", "phase i stud*", "patients were", "patients recruited", "enrolled", "pilot stud*", "feasibility stud*"]
+  4: ["implemented in hospital*", "used in clinical routine", "clinical routine", "routine clinical use", "deployed in hospital*", "installed in hospital*", "tested in hospital*", "piloted in hospital*", "implementation in clinical", "implemented in clinical", "hospital pilot*", "clinical pilot*", "clinical pilot site*", "pilot hospital*", "clinical deployment"]
+
+# Said by the project; what it means for readiness is for the experts (the Engine never gives a TRL).
+maturity_words:
+  prototype: {label: A prototype or demonstrator, words: ["prototype*", "demonstrator*", "proof of concept", "proof-of-concept", "minimum viable product"]}
+  human_testing: {label: Tests with people, words: ["clinical trial*", "clinical validation", "first-in-human", "first in human", "pilot stud*", "usability test*", "feasibility stud*"]}
+  preclinical: {label: Preclinical work, words: ["preclinical", "pre-clinical", "animal model*", "in vivo", "mouse model*"]}
+  market: {label: Close to the market, words: ["ce mark*", "ce-mark*", "ce certification", "commercially available", "commercial product", "market launch", "on the market", "commercialisation", "commercialization"]}
+
+flags:
+  mdr: {label: Medical device rules (MDR) may apply, ask: "Which intended use, and which class under the MDR?", types: [medtech, samd], words: ["medical device regulation", "mdr", "ce mark*", "ce-mark*", "medical device*", "notified body", "iso 13485"]}
+  ivdr: {label: In vitro diagnostics rules (IVDR) may apply, ask: "Is it an in vitro diagnostic, and which class under the IVDR?", types: [ivd], words: ["ivdr", "in vitro diagnostic*", "in-vitro diagnostic*", "companion diagnostic*"]}
+  software: {label: May count as medical software, ask: "Does the software inform a diagnosis or a treatment?", types: [samd], words: ["decision support", "decision-support", "software as a medical device", "samd", "computer-aided diagnos*"]}
+  patient_data: {label: Patient data involved, ask: "On what basis were the data collected, and can they be reused?", types: [], words: ["patient data", "health data", "electronic health record*", "medical record*", "ehr", "cohort*", "biobank*", "registry", "registries", "clinical data", "genomic data", "medical imag*"]}
+  medicine: {label: Medicines rules may apply, ask: "Is it a medicinal product, and has a regulator given advice?", types: [therapy], words: ["marketing authorisation", "marketing authorization", "ema", "orphan designation", "orphan drug", "investigational medicinal product*", "gmp"]}
+
+exploitation_words:
+  patent: {label: Patent mentioned, words: ["patent", "patents", "patented", "patent application*", "patent filing*"],
+    not: ["patent search*", "patent landscap*", "patents filings, press", "patent filings, press", "patent fillings", "any patent*", "relevant patent*", "patent strength", "patenting potential*"]}
+  licence: {label: Licensing mentioned, words: ["licence agreement*", "license agreement*", "licensing agreement*", "licensing deal*", "licensed to", "out-licens*"]}
+  startup: {label: Spin-off or start-up mentioned, words: ["spin-off*", "spin off*", "spinoff*", "spin-out*", "start-up compan*", "startup compan*"]}
+  commercial: {label: Commercial plan mentioned, words: ["business plan*", "commercialisation", "commercialization", "go-to-market", "market launch", "market analysis", "exploitation agreement*"]}
+
+confidence:                             # fixed rule, never a model
+  low: "Only in the project's plan: it may never have been done"
+  medium: "In something the project delivered or reported"
+  high: "In two of: delivered output, reported summary, partner list"
+
+types_of_output_label: delivered output
+triage: {keep: Keep, exclude: Exclude, doubt: Needs more information}
+exclusion_reasons:
+  no_result: No identifiable result
+  not_health: Not a health result
+  taken_up: Already taken up or on the market
+  premature: Too early
+  rights: Rights blocked or unclear
+  no_owner: No public owner to work with
+  no_need: No credible clinical need
+  outside_programme: Outside the programme's rules
+  other: Other
+routes:
+  challenge: Challenge route
+  self_sourced: Self-sourced clinical validation
+  site_brokerage: Find a clinical site
+  ip_clarification: Clarify the rights first
+  referral: Refer to another programme
+  clarify_result: Identify the result first
+
+audit: {size: 40, seed: 20270216}
+page_size: 50
+
+# The public summary each project publishes on its CORDIS page: read one page at a time, on request.
+summary: {url: "https://cordis.europa.eu/project/id/{id}/reporting", pause_seconds: 1.5, max_chars: 20000}

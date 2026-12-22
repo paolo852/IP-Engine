@@ -402,6 +402,18 @@ Production track (reliability plan, "before any real data"):
   are recorded; an Engine search never closes FTO (titles and abstracts only) and its concepts wait for the IP counsel;
   family publications say which register to check, never a legal status. Tables 0032. Not tried live yet (no EPO access from
   the development sandbox). Not yet: articles and theses, full-text / semantic search, national registers.
+- **T41** Bulk screening of EU health results from CORDIS. Done: src/forge/screening.py + config/screening.yaml, docs/screening.md,
+  page /screening ("EU results"), `forge screening load|read|audit|export`, FORGE_SCREENING=1 at start-up (once per database); H2020
+  Societal Challenges + Horizon Europe Pillar II, health part or medical EuroSciVoc field; exports streamed row by row (rows broken by
+  an unprotected ';' repaired, unreadable ones counted); one record per project with a Result Card by fixed word rules, no LLM:
+  result type, delivered outputs, clinical level C0–C5 (Engine never above C4), maturity words, rights/data/regulatory flags,
+  exploitation signs, suggested route, open questions; every signal with verbatim quote, source and confidence (plan only = low);
+  the project's public summary read on request, only "work performed" (context and expected impact are intentions); set aside
+  with a reason, never deleted; date order, not a ranking; no owner, eligibility, TRL, regulatory class, people or contacts;
+  triage by a person (keep / exclude + coded reason / more information, route, next action), kept → asset (owner left empty);
+  random audit sample with fixed seed: share worth keeping + Engine agreement (Wilson) against the proposal seen at the review;
+  a reload never touches what people wrote. Permission `screening`. Tables 0033. Not yet: Horizon Results Platform and
+  Innovation Radar (no export or reuse terms confirmed), challenge matching, readiness classes, Opportunity Note, regional view.
 ---
 ## 9. Test fixtures
 Public patent **US10041971B2** (diamond NV-centre scanning sensor) is the standard

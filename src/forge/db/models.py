@@ -1766,3 +1766,65 @@ class IpEvent(Base):
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
     by: Mapped[str] = mapped_column(String(128), nullable=False)
     text: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class ScreeningRecord(Base):
+    """One EU project in the bulk screening (T41): CORDIS facts, the Engine's Result Card and
+    a person's triage. Organisation level only. A reload never touches what people wrote."""
+
+    __tablename__ = "screening_record"
+    __table_args__ = (Index("ix_screening_record_triage", "triage"), Index("ix_screening_record_end", "end_date"))
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    project_id: Mapped[str] = mapped_column(String(32), nullable=False, unique=True)
+    programme: Mapped[str] = mapped_column(String(16), nullable=False)
+    scope: Mapped[str] = mapped_column(String(16), nullable=False)  # health | other (medical by field of science)
+    acronym: Mapped[str] = mapped_column(String(128), nullable=False, default="")
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    objective: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    topic: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    topic_title: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    scheme: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="")
+    start_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    end_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    url: Mapped[str] = mapped_column(Text, nullable=False)
+    fields: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    partners: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    countries: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    outputs: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    set_aside: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    summary_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    summary_read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    card: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    result_type: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    clinical_level: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    synthetic: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    loaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    # a person's triage
+    triage: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    reason: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    route: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    next_action: Mapped[str | None] = mapped_column(Text, nullable=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    link: Mapped[str | None] = mapped_column(Text, nullable=True)
+    person_type: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    person_level: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    engine_at_review: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    reviewed_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    audit_batch: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    history: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    asset_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("asset.id", ondelete="SET NULL"), nullable=True)
+
+
+class ScreeningLoad(Base):
+    """One load of the CORDIS exports: when, by whom, and what was read, repaired or unreadable."""
+
+    __tablename__ = "screening_load"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    by: Mapped[str] = mapped_column(String(128), nullable=False)
+    counts: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)

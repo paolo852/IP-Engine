@@ -59,6 +59,8 @@ PERMISSIONS = frozenset(
         # T39 IP check: build the case / review it as patent attorney or legal counsel
         "ip_case",
         "ip_review",
+        # T41 bulk screening of EU project results: triage, audit sample, opening assets
+        "screening",
         "admin",
     }
 )
