@@ -36,8 +36,11 @@ university, research or public partner. This is not a verdict on eligibility.
 - **Every signal has its quote, its source and a confidence.** Low: only in the project's plan. Medium: in something
   delivered or reported. High: in two independent places.
 - **The plan is not the result.** Before the summary is read, about half of the projects to screen have no
-  proposed result type. In a test on 30 projects, reading the summaries cut those without a type from 17 to 9. That
-  test also read the sections on context and expected impact, which are now left out, so expect a smaller gain.
+  proposed result type. In a test on 30 projects drawn at random, 28 had a public summary; reading it cut those
+  without a type from 15 to 7, and those with the route "Identify the result first" from 25 to 8.
+- **A proposed type can be wrong.** It comes from words, not from understanding: in the same test a drug project was
+  proposed as a data set, because its deliverables named a database. The audit sample measures how often this happens.
+- **Some projects are only loosely about health**, such as algae or connected vehicles. Exclude them as "Not a health result".
 - **Clinical level C0–C5.** The programme defines only the two ends; C1–C4 are our working definitions, to confirm with
   the clinical partners. The Engine never proposes C5.
 - **Hospitals** are recognised by name, so some are missed.
