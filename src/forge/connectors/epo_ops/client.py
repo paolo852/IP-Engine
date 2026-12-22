@@ -233,6 +233,17 @@ class OpsClient:
             )
         raise last_not_found or OpsNotFound(f"not found: {ref!r}")
 
+    def fetch_claims(self, ref: str) -> tuple[bytes, str] | None:
+        """(XML, url) of one publication's claims, or None: OPS has full text only for
+        some offices (EP, WO and a few others)."""
+        for fmt, candidate in self.reference_candidates(ref):
+            url = self._biblio_url(fmt, candidate).removesuffix("/biblio") + "/claims"
+            try:
+                return self.fetch(url, ref=ref)[0], url
+            except OpsNotFound:
+                continue
+        return None
+
     def fetch(self, url: str, *, ref: str = "") -> tuple[bytes, str]:
         """Authenticated GET of an OPS URL → (body, content-type).
 

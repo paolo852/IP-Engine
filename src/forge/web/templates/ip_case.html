@@ -1,0 +1,240 @@
+{% extends "base.html" %}
+{% block title %}{{ case.title }} — IP check — FORGE{% endblock %}
+{% set base = '/ip-check/' ~ case.id %}
+{% macro eur(x) %}{{ '{:,.0f}'.format(x) }} €{% endmacro %}
+{% macro opts(d, sel='') %}{% for k, l in d.items() %}<option value="{{ k }}" {{ 'selected' if k == sel }}>{{ l }}</option>{% endfor %}{% endmacro %}
+{% macro ynu(name, label, sel='') %}<div><label>{{ label }}<select name="{{ name }}">{{ opts({'unknown': 'Not known', 'yes': 'Yes', 'no': 'No'}, sel) }}</select></label></div>{% endmacro %}
+{% macro inp(name, label, type='text', value='', hint='', req=False) %}<div><label>{{ label }}{% if hint %} <span class="hint">{{ hint }}</span>{% endif %}<input type="{{ type }}" name="{{ name }}" value="{{ value or '' }}" {{ 'required' if req }}></label></div>{% endmacro %}
+{% macro right_form(r) %}
+  {% set t = r.terms if r else {} %}
+  <form method="post" action="{{ base }}/right" class="form">{% if r %}<input type="hidden" name="id" value="{{ r.id }}">{% endif %}
+    <div class="fields">
+      <div><label>Kind<select name="kind">{{ opts(ip.RIGHT_KINDS, r.kind if r else '') }}</select></label></div>
+      {{ inp('name', 'Name', value=r.name if r, req=True) }}
+      {{ inp('holder', 'Registered holder', value=r.holder if r) }}
+      {{ inp('grantor', 'Who can grant it', value=r.grantor if r) }}
+      {{ inp('grant_document', 'Document that shows it', value=r.grant_document if r) }}
+      {{ inp('contributors', 'Others who signed or developed it', value=r.contributors if r) }}
+      {{ ynu('exclusive', 'Exclusive', t.exclusive) }}
+      {{ inp('field', 'Field of use', value=t.field) }}
+      {{ inp('territories', 'Territories', value=t.territories if t.territories is string else (t.territories or []) | join(', '), hint='IT, DE or worldwide') }}
+      {{ ynu('sublicence', 'Sublicence allowed', t.sublicence) }}
+      {{ inp('improvements', 'Improvements', value=t.improvements) }}
+      {{ inp('termination', 'Termination', value=t.termination) }}
+      {{ ynu('public_funding', 'From a funded project', t.public_funding) }}
+      {{ inp('grant_agreement', 'Grant Agreement', value=t.grant_agreement, hint='what it says, clause') }}
+      {{ inp('consortium_agreement', 'Consortium Agreement', value=t.consortium_agreement, hint='what it says, clause') }}
+      {{ inp('access_rights', "Partners' access rights, background", value=t.access_rights) }}
+      {{ ynu('commercial_use', 'Commercial use (code, data)', t.commercial_use) }}
+      {{ inp('third_party', 'Third-party components (code, data)', value=t.third_party) }}
+      {{ inp('protection', 'Secrecy measures (know-how)', value=t.protection) }}
+      {{ inp('transfer_plan', 'Transfer plan (know-how)', value=t.transfer_plan) }}
+      {{ inp('source', 'Source', value=r.source if r, hint='document and page, or register', req=True) }}
+    </div>
+    <div class="actions"><button type="submit" class="btn-sm">Save</button></div>
+  </form>
+{% endmacro %}
+{% block content %}
+<style>
+  .fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:0 14px; align-items:end; }
+  .fields input, .fields select { width:100%; font-weight:400; margin-top:3px; }
+  .form label textarea { font-weight:400; margin-top:3px; }
+  details.add { margin-top:12px; } details.add > summary { cursor:pointer; color:var(--accent); font-size:13.5px; font-weight:600; }
+  .pts { list-style:none; margin:0; padding:0; } .pts li { padding:10px 0; border-top:1px solid var(--line); font-size:14px; }
+  .pts li:first-child { border-top:none; }
+  .scroll { overflow-x:auto; } .card { min-width:0; } .card .pill { white-space:normal; } .card summary, .card p { overflow-wrap:anywhere; }
+  .card table { font-size:13.5px; }
+  .jump { display:flex; gap:14px; flex-wrap:wrap; font-size:13.5px; margin:0 0 16px; }
+</style>
+<p class="back"><a href="/ip-checks">&larr; IP checks</a></p>
+<h2 class="page">{{ case.title }}</h2>
+<p class="lead" style="margin-bottom:12px">{{ ip.QUESTIONS[case.question] }} · <a href="/asset/{{ case.asset_id }}">{{ case.asset.title }}</a> · version {{ v.label if v else 'not described' }}{% if case.confidential %} · <span class="pill park">confidential</span>{% endif %} · <a href="{{ base }}/file.md">Download the file (.md)</a></p>
+{% if error %}<p class="flash bad" role="alert">{{ error }}</p>{% endif %}
+{% if note %}<p class="flash good">{{ note }}</p>{% endif %}
+
+<div class="card" id="committee">
+  <h2>For the committee</h2>
+  <p style="font-size:16px;margin:0 0 10px"><b>{{ s.headline }}</b></p>
+  {% if s.next %}
+  <div class="cond {{ 'block' if s.next.critical else 'todo' }}" style="margin-bottom:14px"><b>Next question:</b> {{ s.next.text }}
+    <div style="margin-top:4px">To settle it: {{ s.next.ask }}{% if s.next.whom %} · {{ s.next.whom }}{% endif %}</div>
+    {% if s.why_next %}<div style="margin-top:4px">{{ s.why_next }}</div>{% endif %}</div>
+  {% endif %}
+  <div class="scroll"><table>
+    <thead><tr><th>Area</th><th title="Shown by a register, a signed document or a recorded search">Facts</th><th>Interpretations</th><th>Missing</th><th>First open point</th></tr></thead>
+    <tbody>{% for a in s.areas %}<tr><td>{{ a.label }}{% if a.critical %} <span class="flag stuck">{{ a.critical }} critical</span>{% endif %}</td>
+      <td>{{ a.facts }}</td><td>{{ a.interpretations }}</td><td>{{ a.missing }}</td><td>{{ a.top or '—' }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% if s.result %}
+  <h3>What the price can bear{% if s.stale_scenario %} <span class="flag stuck">compute again: the case changed</span>{% endif %}</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Royalty to third parties</th><th>Highest yearly cost if sold</th><th>Highest upfront today</th><th>Balance after {{ eur(s.scenario.inputs.upfront) }}</th></tr></thead>
+    <tbody>{% for r in s.result.rows %}<tr><td>{{ '%.1f' % (r.royalty * 100) }}%</td><td class="score">{{ eur(r.yearly_cost) }}</td><td class="score">{{ eur(r.max_upfront) }}</td>
+      <td class="score" style="color:var({{ '--ok' if r.balance >= 0 else '--danger' }})">{{ '{:+,.0f}'.format(r.balance) }} €</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <p class="src">{% if s.result.break_even is not none %}{% if s.result.break_even > 0 %}Above a royalty of about {{ '%.2f' % (s.result.break_even * 100) }}% the asking price absorbs the whole expected benefit. {% else %}The asking price exceeds the expected benefit even with no royalty. {% endif %}{% endif %}Before tax. This is the buyer's limit, not an appraisal of the patent.</p>
+  {% endif %}
+  {% for l in s.limits %}<p class="src" style="margin:4px 0">{{ l }}</p>{% endfor %}
+
+  <div id="decision">
+  {% if decision %}<div class="cond todo"><b>{{ decision.label }}</b> — {{ decision.rationale }} <span class="src">({{ decision.by }}, {{ decision.at[:10] }})</span>
+    {% if decision.conditions %}<div>Conditions: {{ decision.conditions }}</div>{% endif %}
+    {% if decision.open_critical %}<div class="src">{{ decision.open_critical | length }} critical point(s) were open.</div>{% endif %}
+    {% if decision.changed_since %}<div style="color:var(--danger)">The product, countries or rights changed after this decision: confirm it again.</div>{% endif %}</div>{% endif %}
+  {% if can_decide %}<details class="add"><summary>Record the committee's decision</summary>
+    <form method="post" action="{{ base }}/decide" class="form">
+      <label>Decision<select name="decision">{{ opts(ip.DECISIONS[case.question]) }}</select></label>
+      <label>Reason<textarea name="rationale" required></textarea></label>
+      <label>Conditions <span class="hint">required while a critical point is open</span><textarea name="conditions"></textarea></label>
+      <div class="actions"><button type="submit">Record the decision</button></div></form></details>{% endif %}
+  </div>
+</div>
+
+<nav class="jump" aria-label="Sections"><a href="#points">Open points</a><a href="#product">Product</a><a href="#rights">Rights</a><a href="#documents">Comparisons</a><a href="#patentability">Patentability</a><a href="#fto">Freedom to operate</a><a href="#price">Price</a><a href="#searches">Searches</a><a href="#history">History</a></nav>
+
+{% macro gap(g) %}<li>{% if g.critical %}<span class="flag stuck">critical</span>{% endif %} <span class="flag todo">{{ ip.NATURES[g.nature] }}</span> {{ g.text }}
+  <div class="src">{{ ip.AREAS[g.area] }}{% if g.ask %} · to settle it: {{ g.ask }}{% endif %}{% if g.whom %} · {{ g.whom }}{% endif %}</div></li>{% endmacro %}
+<div class="card" id="points">
+  <h2>Open points</h2>
+  {% set crit = s.gaps | selectattr('critical') | list %}{% set rest = s.gaps | rejectattr('critical') | list %}
+  {% if crit %}<ul class="pts">{% for g in crit %}{{ gap(g) }}{% endfor %}</ul>{% else %}<p class="muted">No critical point open.</p>{% endif %}
+  {% if rest %}<details class="add"><summary>{{ rest | length }} more to complete</summary><ul class="pts">{% for g in rest %}{{ gap(g) }}{% endfor %}</ul></details>{% endif %}
+  {% if case.findings %}<h3>Points entered by people</h3><ul class="pts">{% for f in case.findings %}
+    <li><span class="flag todo">{{ ip.NATURES[f.nature] }}</span> {{ f.statement }}{% if f.critical %} <span class="flag stuck">critical</span>{% endif %}
+      <div class="src">{{ ip.AREAS[f.area] }}{% if f.source %} · source: {{ f.source }}{% endif %} · {{ f.created_by }}
+        {% if f.status == 'settled' %} · <span class="ok">settled</span> by {{ f.settled_by }}: {{ f.settled_note }}{% elif f.status == 'reopened' %} · <span class="no">reopened</span>: {{ f.reopened_why }}{% endif %}</div>
+      {% if (f.status == 'settled' and can_edit) or (f.status != 'settled' and can_review) %}
+      <form method="post" class="inline" action="{{ base }}/{{ 'reopen' if f.status == 'settled' else 'settle' }}"><input type="hidden" name="id" value="{{ f.id }}">
+        <input type="text" name="note" required aria-label="Reason" placeholder="{{ 'Why reopen it' if f.status == 'settled' else 'What settles it, with the document' }}" style="flex:1 1 240px">
+        <button class="btn-sm ghost" type="submit">{{ 'Reopen' if f.status == 'settled' else 'Settle' }}</button></form>{% endif %}</li>{% endfor %}</ul>{% endif %}
+  {% if can_edit %}<details class="add"><summary>Add a point</summary><form method="post" action="{{ base }}/finding" class="form">
+    <div class="fields"><div><label>Kind<select name="nature">{{ opts(ip.NATURES) }}</select></label></div><div><label>Area<select name="area">{{ opts(ip.AREAS) }}</select></label></div></div>
+    <label>Statement<textarea name="statement" required></textarea></label>
+    <div class="fields">{{ inp('source', 'Source', hint='document and page; required for facts and interpretations') }}{{ inp('would_change', 'What would settle or change it', hint='a document or a test') }}</div>
+    <div class="fields">
+      {{ inp('on_countries', 'Depends on countries', hint='IT, DE') }}
+      <div><label>Depends on a right<select name="on_right"><option value="">—</option>{% for r in case.rights %}<option value="{{ r.id }}">{{ r.name }}</option>{% endfor %}</select></label></div>
+      <div><label>Depends on a document<select name="on_reference"><option value="">—</option>{% for r in case.references %}<option value="{{ r.id }}">{{ r.number or r.title }}</option>{% endfor %}</select></label></div></div>
+    <div class="row"><label style="font-weight:400"><input type="checkbox" name="on_version" value="1"> Depends on the product version</label>
+      <label style="font-weight:400"><input type="checkbox" name="critical" value="1"> Critical for the decision</label></div>
+    <div class="actions"><button type="submit" class="btn-sm">Add the point</button></div></form></details>{% endif %}
+</div>
+
+<div class="card" id="product">
+  <h2>Product and countries</h2>
+  {% if v %}<p style="margin:0 0 6px"><b>{{ v.label }}</b> · {% if v.confirmed_by %}<span class="ok">confirmed</span> by {{ v.confirmed_by }}{% else %}not confirmed by the technical lead{% endif %} <span class="src">· source: {{ v.source }}</span></p>
+    <p style="white-space:pre-line;margin:0 0 8px">{{ v.description }}</p>
+    {% if can_edit and not v.confirmed_by %}<form method="post" action="{{ base }}/confirm"><input type="hidden" name="id" value="{{ v.id }}"><button class="btn-sm ghost" type="submit">Confirm as technical lead</button></form>{% endif %}
+    {% if case.versions | length > 1 %}<p class="src">Earlier versions, kept: {{ case.versions[:-1] | map(attribute='label') | join(', ') }}</p>{% endif %}
+  {% else %}<p class="muted">Describe the product or invention first: every comparison quotes this text.</p>{% endif %}
+  {% if case.activities %}<div class="scroll"><table style="margin-top:12px"><thead><tr><th>Country</th><th>Activity</th><th>By</th><th>From</th><th>Market</th>{% if can_edit %}<th></th>{% endif %}</tr></thead><tbody>
+    {% for a in case.activities %}<tr><td>{{ a.country }}</td><td>{{ ip.ACTIVITIES[a.activity] }}</td><td>{{ a.by or '—' }}{% if a.third_party %} <span class="src">third party</span>{% endif %}</td><td>{{ a.start or '—' }}</td><td>{{ a.market or '—' }}</td>
+      {% if can_edit %}<td><form method="post" action="{{ base }}/activity"><input type="hidden" name="remove" value="{{ a.country }}:{{ a.activity }}"><button class="btn-sm ghost" type="submit" aria-label="Remove {{ a.activity }} in {{ a.country }}">Remove</button></form></td>{% endif %}</tr>{% endfor %}</tbody></table></div>{% endif %}
+  {% if can_edit %}
+  <details class="add" {{ 'open' if not v }}><summary>{{ 'New version of the product' if v else 'Describe the product' }}</summary><form method="post" action="{{ base }}/version" class="form">
+    <div class="fields">{{ inp('label', 'Version', req=True, hint='e.g. V2') }}{{ inp('source', 'Source', req=True, hint='specification, drawing') }}</div>
+    <label>Description<textarea name="description" rows="6" required></textarea></label>
+    {% if v %}<p class="src">Matches whose quote is still in the new text are kept. The other rows, and the conclusions that depend on the version, are reopened.</p>{% endif %}
+    <div class="actions"><button type="submit" class="btn-sm">Save the version</button></div></form></details>
+  <details class="add"><summary>Add a country</summary><form method="post" action="{{ base }}/activity" class="form"><div class="fields">
+    {{ inp('country', 'Country', req=True, hint='two letters; more than one: IT, DE') }}<div><label>Activity<select name="activity">{{ opts(ip.ACTIVITIES) }}</select></label></div>
+    {{ inp('by', 'Who does it') }}{{ inp('start', 'From', 'date') }}{{ inp('market', 'Market') }}</div>
+    <div class="row"><label style="font-weight:400"><input type="checkbox" name="third_party" value="1"> A third party does it for us</label></div>
+    <div class="actions"><button type="submit" class="btn-sm">Add</button></div></form></details>{% endif %}
+</div>
+
+<div class="card" id="rights">
+  <h2>Rights</h2>
+  {% for r in case.rights %}<div style="padding:10px 0;border-top:1px solid var(--line)"><b>{{ r.name }}</b> <span class="flag todo">{{ ip.RIGHT_KINDS[r.kind] }}</span>
+    <div style="font-size:13.5px">Registered holder: {{ r.holder or 'unknown' }} · can grant it: {{ r.grantor or 'not shown' }}{% if r.grant_document %} ({{ r.grant_document }}){% endif %}{% if r.contributors %} · also: {{ r.contributors }}{% endif %}</div>
+    <div class="src">{% for k, x in r.terms.items() %}{{ k.replace('_', ' ') }}: {{ x if x is string else x | join(', ') }} · {% endfor %}source: {{ r.source }}</div>
+    {% if can_edit %}<details class="add" style="margin-top:4px"><summary>Edit</summary>{{ right_form(r) }}</details>{% endif %}</div>
+  {% else %}<p class="muted">No right recorded.</p>{% endfor %}
+  {% if can_edit %}<details class="add"><summary>Add a right</summary>{{ right_form(none) }}</details>{% endif %}
+</div>
+
+<div class="card" id="documents">
+  <h2>Comparisons, element by element</h2>
+  <p class="src" style="margin-top:0">Each row quotes both texts. Without both quotes the judgement is suspended.</p>
+  {% for ch in charts %}{% set ref = ch.ref %}
+  <details class="appendix" style="padding:8px 0;border-top:1px solid var(--line)" {{ 'open' if ch.code in ('match', 'suspended') }}>
+    <summary>{{ ip.PURPOSES[ref.purpose] }}: {{ ref.number or '' }} {{ ref.title }} <span class="pill {{ {'match': 'reject' if ref.purpose != 'own' else 'sprint', 'suspended': 'hold', 'difference': 'watch'}.get(ch.code, '') }}">{{ ch.text }}</span></summary>
+    <p class="src">{{ ip.REF_KINDS[ref.kind] }} · first published {{ ref.published_on or 'unknown' }} · filed or priority {{ ref.effective_on or 'unknown' }}{% if ref.family %} · family {{ ref.family }}{% endif %} · source: {{ ref.source }}</p>
+    {% for cl in ch.claims %}
+    <h3>{{ 'Features' if ref.purpose == 'prior_art' else 'Claim ' ~ cl.claim_no }}{% if cl.depends_on %} <span class="src">depends on claim {{ cl.depends_on }}</span>{% endif %}</h3><p style="margin:0 0 6px;font-size:13.5px">{{ cl.text }}</p>
+    <div class="scroll"><table><thead><tr><th>Element</th><th>Result</th><th>Document</th><th>Product {{ v.label }}</th></tr></thead><tbody>
+      {% for e in cl.rows %}{% set why = suspended(e) %}<tr><td>{{ e.text }}{% if e.alt_group %} <span class="src">alternative {{ e.alt_group }}</span>{% endif %}</td>
+        <td><span class="pill {{ 'hold' if why else {'match': 'license', 'difference': 'watch'}.get(e.result, '') }}">{{ 'Suspended' if why else ip.RESULTS[e.result] }}</span>
+          <div class="src">{% if why %}{{ why }}{% elif e.note %}{{ e.note }}{% endif %}</div>
+          <div class="src">{% if e.reviewed_by %}reviewed by {{ e.reviewed_by }}{% else %}proposed by {{ 'the Engine' if e.origin == 'engine' else e.created_by }}, to review{% endif %}</div>
+          {% if can_review %}<details class="add" style="margin-top:4px"><summary>Review</summary><form method="post" action="{{ base }}/review" class="form" style="min-width:220px"><input type="hidden" name="id" value="{{ e.id }}">
+            <label>Result<select name="result">{{ opts(ip.RESULTS, e.result) }}</select></label>{{ inp('ref_quote', 'Quote from the document', value=e.ref_quote) }}{{ inp('product_quote', 'Quote from the product', value=e.product_quote) }}{{ inp('note', 'Reason') }}
+            <div class="actions"><button type="submit" class="btn-sm">Save the review</button></div></form></details>{% endif %}</td>
+        <td>{% if e.ref_quote %}<div class="quote">{{ e.ref_quote }}</div>{% else %}—{% endif %}</td>
+        <td>{% if e.product_quote %}<div class="quote">{{ e.product_quote }}</div>{% else %}—{% endif %}{% if e.numeric and e.numeric.value is not none %}<div class="src">{{ e.numeric.value }} {{ e.numeric.unit }} against {{ e.numeric.min if e.numeric.min is not none else '…' }}–{{ e.numeric.max if e.numeric.max is not none else '…' }}</div>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+    {% endfor %}
+    {% if can_edit and v %}
+    {% if ref.text %}<form method="post" action="{{ base }}/propose" style="margin-top:10px"><input type="hidden" name="id" value="{{ ref.id }}"><button type="submit" class="btn-sm ghost" data-busy="Comparing…">Ask the Engine to propose the comparison</button></form>
+    <details class="add"><summary>Stored text</summary><p style="white-space:pre-line;font-size:13.5px">{{ ref.text }}</p></details>{% else %}<p class="src">No text stored, so nothing can be quoted from this document. Add it again with its claims or passages.</p>{% endif %}
+    <details class="add"><summary>Add a row by hand</summary><form method="post" action="{{ base }}/element" class="form"><input type="hidden" name="id" value="{{ ref.id }}">
+      <div class="fields">{{ inp('claim_no', 'Claim', value='1') }}{{ inp('depends_on', 'Depends on claim') }}{{ inp('alt_group', 'Alternative group', hint='same letter for “A or B”') }}<div><label>Result<select name="result">{{ opts(ip.RESULTS) }}</select></label></div></div>
+      {{ inp('text', 'Element', req=True) }}
+      <div class="fields">{{ inp('ref_quote', 'Quote from the document') }}{{ inp('product_quote', 'Quote from the product') }}</div>
+      <div class="fields">{{ inp('min', 'Range from') }}{{ inp('max', 'Range to') }}{{ inp('value', 'Product value') }}{{ inp('unit', 'Unit') }}</div>{{ inp('note', 'Note', hint='if missing: which document is needed') }}
+      <div class="actions"><button type="submit" class="btn-sm">Add the row</button></div></form></details>{% endif %}
+  </details>
+  {% else %}<p class="muted">No document to compare yet.</p>{% endfor %}
+  {% if can_edit %}<details class="add"><summary>Add a document</summary><form method="post" action="{{ base }}/reference" class="form">
+    <div class="fields"><div><label>Purpose<select name="purpose">{{ opts(ip.PURPOSES) }}</select></label></div><div><label>Kind<select name="kind">{{ opts(ip.REF_KINDS) }}</select></label></div>
+      {{ inp('number', 'Publication number') }}{{ inp('title', 'Title') }}{{ inp('published_on', 'First published', 'date') }}{{ inp('effective_on', 'Filing or priority date', 'date') }}{{ inp('family', 'Family') }}{{ inp('source', 'Source', hint='database and date') }}</div>
+    <label>Claims in force, or the relevant passages<textarea name="text" rows="5"></textarea></label>
+    <div class="actions"><button type="submit" class="btn-sm">Add the document</button><button type="submit" name="fetch" value="1" class="btn-sm ghost" formnovalidate>Fetch it from the EPO by number</button></div>
+    <p class="src">Fetching sends only the publication number.</p></form></details>{% endif %}
+</div>
+
+<div class="card" id="patentability">
+  <h2>Patentability</h2>
+  <p style="margin:0 0 8px">Relevant date: <b>{{ case.relevant_date or 'not set' }}</b>. For novelty one document must show the whole combination; documents are never added up.</p>
+  {% if prior %}<div class="scroll"><table><thead><tr><th>Document</th><th>How it counts</th><th>Features</th></tr></thead><tbody>{% for r in prior %}<tr><td>{{ r.ref.number or r.ref.title }}{% if closest and r.ref.id == closest.ref.id %} <span class="pill license">closest</span>{% endif %}</td><td>{{ r.why }}</td><td>{{ r.chart.claims[0].text if r.chart.claims else r.chart.text }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+  {% if case.disclosures %}<h3>Planned disclosures</h3><ul>{% for d in case.disclosures %}<li>{{ d.on }} · {{ d.what }}</li>{% endfor %}</ul>{% endif %}
+  {% if can_edit %}<details class="add"><summary>Set the relevant date</summary><form method="post" action="{{ base }}/relevant-date" class="inline"><input type="date" name="relevant_date" aria-label="Relevant date" value="{{ case.relevant_date or '' }}"><button class="btn-sm" type="submit">Save</button></form></details>
+  <details class="add"><summary>Add a planned talk, preprint or demo</summary><form method="post" action="{{ base }}/disclosure" class="form"><div class="fields">{{ inp('what', 'What', req=True) }}{{ inp('on', 'Date', 'date', req=True) }}</div><div class="actions"><button class="btn-sm" type="submit">Add</button></div></form></details>{% endif %}
+</div>
+
+<div class="card" id="fto">
+  <h2>Freedom to operate, by country</h2>
+  {% if fto %}<div class="scroll"><table><thead><tr><th>Country</th><th>Title</th><th>Status</th><th>Result</th></tr></thead><tbody>{% for r in fto %}<tr><td>{{ r.country }}<div class="src">{{ r.activities }}</div></td><td>{{ r.ref.number or r.ref.title }}</td><td>{{ ip.STATUSES[r.status] }}<div class="src">{{ r.status_note }}</div></td>
+    <td><span class="pill {{ {'counsel': 'reject', 'open': 'hold', 'lower': 'watch'}[r.level] }}">{{ {'counsel': 'Ask counsel', 'open': 'To complete', 'lower': 'Lower priority'}[r.level] }}</span> {{ r.text }}</td></tr>{% endfor %}</tbody></table></div>
+  {% else %}<p class="muted">No third-party title recorded for the planned countries. That does not mean there is none: see the searches.</p>{% endif %}
+  {% set titles = case.references | rejectattr('purpose', 'equalto', 'prior_art') | list %}
+  {% if can_edit and titles %}<details class="add"><summary>Record a legal status</summary><form method="post" action="{{ base }}/status" class="form"><div class="fields">
+    <div><label>Title<select name="id">{% for r in titles %}<option value="{{ r.id }}">{{ r.number or r.title }}</option>{% endfor %}</select></label></div>{{ inp('country', 'Country', req=True) }}<div><label>Status<select name="status">{{ opts(ip.STATUSES) }}</select></label></div>
+    {{ inp('source', 'Register', req=True) }}{{ inp('checked', 'Checked on', 'date', today, req=True) }}{{ inp('expires', 'Expires', 'date') }}</div><div class="actions"><button class="btn-sm" type="submit">Save</button></div></form></details>{% endif %}
+</div>
+
+<div class="card" id="price">
+  <h2>Price</h2>
+  {% for x in case.scenarios | reverse %}<div style="padding:8px 0;border-top:1px solid var(--line);font-size:13.5px"><b>{{ x.label }}</b>{% if x.approved_by %} <span class="ok">assumptions approved</span> by {{ x.approved_by }}{% else %} · assumptions not approved{% endif %}
+    <div class="src">Years {{ x.inputs.first_year }}–{{ x.inputs.last_year }} · probability {{ '%.0f' % (x.inputs.probability * 100) }}% · rate {{ '%.1f' % (x.inputs.rate * 100) }}% · integration {{ eur(x.inputs.integration) }} · asking {{ eur(x.inputs.upfront) }}{% if x.inputs.licensor_royalty %} · royalty to the licensor {{ '%.1f' % (x.inputs.licensor_royalty * 100) }}%{% endif %} · {{ x.assumptions }}</div>
+    {% if can_decide and not x.approved_by %}<form method="post" action="{{ base }}/approve" style="margin-top:4px"><input type="hidden" name="id" value="{{ x.id }}"><button class="btn-sm ghost" type="submit">Approve the assumptions</button></form>{% endif %}</div>
+  {% else %}<p class="muted">No scenario yet.</p>{% endfor %}
+  {% if case.scenarios | length > 1 %}<p class="src">Scenarios are alternatives on the same cash flows: do not add them up. Rights that earn the same cash belong in one scenario.</p>{% endif %}
+  {% if case.variants %}<h3>Design-around</h3><div class="scroll"><table><thead><tr><th>Variant</th><th>Keeps the benefit</th><th>Months</th><th>Cost</th><th>Performance lost</th></tr></thead><tbody>{% for x in case.variants %}<tr><td>{{ x.description }}{% if x in easy %} <span class="pill reject">easy</span>{% endif %}<div class="src">{{ x.source }}</div></td><td>{{ x.keeps_benefit }}</td><td>{{ x.months if x.months is not none else '—' }}</td><td>{% if x.cost is not none %}{{ eur(x.cost) }}{% else %}—{% endif %}</td><td>{% if x.loss_pct is not none %}{{ x.loss_pct }}%{% else %}—{% endif %}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+  {% if can_edit %}{% set l = case.scenarios[-1].inputs if case.scenarios else {} %}{% macro ser(x) %}{{ (x or []) | join('; ') }}{% endmacro %}
+  <details class="add"><summary>New scenario</summary><form method="post" action="{{ base }}/scenario" class="form"><div class="fields">
+    {{ inp('label', 'Name', req=True) }}{{ inp('first_year', 'First year', value=l.first_year, req=True) }}{{ inp('last_year', 'Last year', value=l.last_year, req=True) }}
+    {{ inp('cash_with', 'Yearly cash with the rights €', value=ser(l.cash_with), hint='one number, or one per year with ;', req=True) }}{{ inp('cash_without', 'Yearly cash without them €', value=ser(l.cash_without), hint='best alternative', req=True) }}{{ inp('sales', 'Yearly sales €', value=ser(l.sales), req=True) }}
+    {{ inp('probability_pct', 'Probability of success %', value=(l.probability * 100) if l else '', req=True) }}{{ inp('rate_pct', 'Discount rate %', value=(l.rate * 100) if l else '', req=True) }}{{ inp('integration', 'Integration cost today €', value=l.integration) }}{{ inp('upfront', 'Asking price €', value=l.upfront) }}{{ inp('licensor_royalty_pct', 'Royalty to the licensor %', value=(l.licensor_royalty * 100) if l else '') }}</div>
+    <label>Where the numbers come from<textarea name="assumptions" required></textarea></label><div class="actions"><button class="btn-sm" type="submit">Compute</button></div></form></details>
+  <details class="add"><summary>Add a design-around variant</summary><form method="post" action="{{ base }}/variant" class="form">{{ inp('description', 'Variant', req=True) }}<div class="fields">{{ ynu('keeps_benefit', "Keeps the customer's benefit") }}{{ inp('months', 'Months') }}{{ inp('cost', 'Cost €') }}{{ inp('loss_pct', 'Performance lost %') }}{{ inp('source', 'Basis of the estimate', req=True) }}</div><div class="actions"><button class="btn-sm" type="submit">Add</button></div></form></details>{% endif %}
+</div>
+
+<div class="card" id="searches">
+  <h2>Searches</h2>
+  {% if case.searches %}<div class="scroll"><table><thead><tr><th>Date</th><th>Purpose</th><th>Source and query</th><th>Countries</th><th>Limits</th></tr></thead><tbody>{% for x in case.searches %}<tr><td class="nw">{{ x.run_on }}</td><td>{{ ip.PURPOSES[x.purpose] }}</td><td>{{ x.source }}<div class="src">{{ x.query }}{% if x.results is not none %} · {{ x.results }} results{% endif %}</div></td><td>{{ (x.countries or []) | join(', ') or 'worldwide' }}</td><td class="src">{% if x.exclusions %}excluded: {{ x.exclusions }}{% endif %}{% if x.unavailable %} not available: {{ x.unavailable }}{% endif %}</td></tr>{% endfor %}</tbody></table></div>{% else %}<p class="muted">No search recorded.</p>{% endif %}
+  {% if can_edit %}<details class="add"><summary>Record a search</summary><form method="post" action="{{ base }}/search" class="form"><div class="fields"><div><label>Purpose<select name="purpose">{{ opts({'fto': 'Third-party titles', 'prior_art': 'Prior art'}) }}</select></label></div>{{ inp('source', 'Database', req=True) }}{{ inp('run_on', 'Date', 'date', today, req=True) }}{{ inp('countries', 'Countries', hint='required for third-party titles') }}{{ inp('results', 'Results') }}{{ inp('exclusions', 'Excluded, and why') }}{{ inp('unavailable', 'Sources not available') }}</div><label>Query <span class="hint">leave out confidential details</span><textarea name="query" required></textarea></label><div class="actions"><button class="btn-sm" type="submit">Save</button></div></form></details>{% endif %}
+</div>
+
+<details class="card appendix" id="history"><summary>History</summary><ul class="pts">{% for e in case.events | reverse %}<li><span class="src">{{ e.at.strftime('%Y-%m-%d %H:%M') }} · {{ e.by }}</span> {{ e.text }}</li>{% endfor %}</ul></details>
+<script>if (location.hash) { var t = document.querySelector(location.hash); if (t && t.tagName === 'DETAILS') t.open = true; }</script>
+{% endblock %}

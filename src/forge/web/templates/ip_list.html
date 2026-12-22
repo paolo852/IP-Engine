@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}IP checks — FORGE{% endblock %}
+{% block content %}
+<h2 class="page">IP checks</h2>
+<p class="lead">One file per decision: what the product does, the rights it needs, the evidence, and the effect on the price. It shows which question deserves the next hours of work.</p>
+{% if error %}<p class="flash bad" role="alert">{{ error }}</p>{% endif %}
+{% if rows %}
+<table>
+  <thead><tr><th>Check</th><th>Decision to take</th><th>Critical points</th><th>Next question</th><th>Decided</th></tr></thead>
+  <tbody>{% for c, s, d in rows %}
+    <tr><td style="min-width:200px"><a class="asset" href="/ip-check/{{ c.id }}">{{ c.title }}</a>{% if c.confidential %} <span class="pill park">confidential</span>{% endif %}
+        <div class="src">{{ c.asset.title }}</div></td>
+      <td>{{ ip.QUESTIONS[c.question] }}</td>
+      <td class="score">{{ s.gaps | selectattr('critical') | list | length }}</td>
+      <td style="font-size:13.5px">{{ s.next.text if s.next else 'None: ready for the committee' }}</td>
+      <td class="src">{% if d %}{{ d.label }}{% if d.changed_since %} <span class="flag stuck">changed since</span>{% endif %}{% else %}—{% endif %}</td></tr>
+  {% endfor %}</tbody>
+</table>
+{% else %}<p class="card empty">No IP check yet.</p>{% endif %}
+
+{% if can_edit %}
+<div class="card form" style="margin-top:18px;max-width:720px" id="new">
+  <h2>Open an IP check</h2>
+  <form method="post" action="/ip-checks">
+    <label for="n-asset">Asset</label>
+    <select id="n-asset" name="asset_id" required><option value="">Choose…</option>{% for a in assets %}<option value="{{ a.id }}" {{ 'selected' if picked == a.id | string }}>{{ a.title }}</option>{% endfor %}</select>
+    <label for="n-title">Name</label><input id="n-title" type="text" name="title" required placeholder="e.g. Licence for sensor V2">
+    <label for="n-q">Decision to take</label>
+    <select id="n-q" name="question">{% for k, l in ip.QUESTIONS.items() %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select>
+    <label for="n-d">Relevant date of the invention <span class="hint">priority or planned filing date; needed only to assess patentability</span></label><input id="n-d" type="date" name="relevant_date">
+    <div class="row"><label style="font-weight:400"><input type="checkbox" name="confidential" value="1"> Confidential: only you, the IP counsel and the TTO see it</label></div>
+    <div class="actions"><button type="submit">Open the check</button></div>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

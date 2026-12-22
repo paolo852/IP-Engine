@@ -1521,3 +1521,213 @@ class AppMarker(Base):
     key: Mapped[str] = mapped_column(String(64), primary_key=True)
     value: Mapped[str] = mapped_column(String(200), nullable=False)
     set_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+# -- IP check (T39): one case per opportunity --------------------------------------
+class IpCase(Base):
+    """The IP file behind one decision on an asset (acquire/licence, file, make/sell, price).
+
+    ``activities`` (what is done, where, by whom, from when), planned ``disclosures`` and
+    design-around ``variants`` are short lists kept on the case; every change is logged in
+    ``ip_event`` and reopens only the conclusions that depend on it."""
+
+    __tablename__ = "ip_case"
+    __table_args__ = (Index("ix_ip_case_asset", "asset_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    asset_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("asset.id", ondelete="CASCADE"), nullable=False)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    question: Mapped[str] = mapped_column(String(16), nullable=False)
+    confidential: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    relevant_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    activities: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    disclosures: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    variants: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    decisions: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    created_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+    asset: Mapped[Asset] = relationship()
+    versions: Mapped[list["IpVersion"]] = relationship(cascade="all, delete-orphan", order_by="IpVersion.seq")
+    rights: Mapped[list["IpRight"]] = relationship(cascade="all, delete-orphan", order_by="IpRight.created_at")
+    references: Mapped[list["IpReference"]] = relationship(cascade="all, delete-orphan",
+                                                           order_by="IpReference.created_at")
+    elements: Mapped[list["IpElement"]] = relationship(cascade="all, delete-orphan", order_by="IpElement.position")
+    searches: Mapped[list["IpSearch"]] = relationship(cascade="all, delete-orphan", order_by="IpSearch.run_on")
+    findings: Mapped[list["IpFinding"]] = relationship(cascade="all, delete-orphan",
+                                                       order_by="IpFinding.created_at")
+    scenarios: Mapped[list["IpScenario"]] = relationship(cascade="all, delete-orphan",
+                                                         order_by="IpScenario.created_at")
+    events: Mapped[list["IpEvent"]] = relationship(cascade="all, delete-orphan", order_by="IpEvent.at")
+
+
+class IpVersion(Base):
+    """A product (or invention) version: the text every comparison quotes. Never edited —
+    a change is a new version. ``confirmed_by`` = the technical lead."""
+
+    __tablename__ = "ip_version"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    case_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("ip_case.id", ondelete="CASCADE"), nullable=False,
+                                               index=True)
+    seq: Mapped[int] = mapped_column(Integer, nullable=False)
+    label: Mapped[str] = mapped_column(String(64), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    source: Mapped[str] = mapped_column(Text, nullable=False)
+    confirmed_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class IpRight(Base):
+    """A right the opportunity needs: who is registered as holder, who can actually grant
+    it, and what is granted (``terms``; an absent key = not known)."""
+
+    __tablename__ = "ip_right"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    case_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("ip_case.id", ondelete="CASCADE"), nullable=False,
+                                               index=True)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    holder: Mapped[str | None] = mapped_column(Text, nullable=True)
+    grantor: Mapped[str | None] = mapped_column(Text, nullable=True)
+    grant_document: Mapped[str | None] = mapped_column(Text, nullable=True)
+    contributors: Mapped[str | None] = mapped_column(Text, nullable=True)
+    terms: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    source: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class IpReference(Base):
+    """A document compared with the product or the invention: our own title (purpose
+    ``own``), a third party's title (``fto``) or prior art (``prior_art``). ``statuses`` =
+    legal status per country with its source and the day it was checked."""
+
+    __tablename__ = "ip_reference"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    case_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("ip_case.id", ondelete="CASCADE"), nullable=False,
+                                               index=True)
+    purpose: Mapped[str] = mapped_column(String(16), nullable=False)
+    kind: Mapped[str] = mapped_column(String(24), nullable=False)
+    number: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    family: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    published_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    effective_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    text: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    source: Mapped[str] = mapped_column(Text, nullable=False)
+    statuses: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class IpElement(Base):
+    """One row of a comparison: a claim element (or invention feature) against the other
+    text, with both quotes. ``result`` is what was proposed; without both quotes the
+    judgement stays suspended (see ipcase.effective)."""
+
+    __tablename__ = "ip_element"
+    __table_args__ = (Index("ix_ip_element_chart", "case_id", "reference_id", "version_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    case_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("ip_case.id", ondelete="CASCADE"), nullable=False)
+    reference_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("ip_reference.id", ondelete="CASCADE"),
+                                                    nullable=False)
+    version_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("ip_version.id", ondelete="CASCADE"), nullable=False)
+    claim_no: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    depends_on: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    alt_group: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    result: Mapped[str] = mapped_column(String(16), nullable=False)
+    ref_quote: Mapped[str | None] = mapped_column(Text, nullable=True)
+    product_quote: Mapped[str | None] = mapped_column(Text, nullable=True)
+    numeric: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    counter: Mapped[str | None] = mapped_column(Text, nullable=True)
+    origin: Mapped[str] = mapped_column(String(8), nullable=False)
+    created_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    reviewed_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    recheck: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class IpSearch(Base):
+    """A search that was run: query, source, date, countries, what was excluded and which
+    sources were unavailable — so its limits stay visible."""
+
+    __tablename__ = "ip_search"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    case_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("ip_case.id", ondelete="CASCADE"), nullable=False,
+                                               index=True)
+    version_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("ip_version.id", ondelete="CASCADE"), nullable=False)
+    purpose: Mapped[str] = mapped_column(String(16), nullable=False)
+    source: Mapped[str] = mapped_column(Text, nullable=False)
+    query: Mapped[str] = mapped_column(Text, nullable=False)
+    run_on: Mapped[date] = mapped_column(Date, nullable=False)
+    countries: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    results: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    exclusions: Mapped[str | None] = mapped_column(Text, nullable=True)
+    unavailable: Mapped[str | None] = mapped_column(Text, nullable=True)
+    recorded_by: Mapped[str] = mapped_column(String(128), nullable=False)
+
+
+class IpFinding(Base):
+    """A point entered by a person: fact, interpretation or missing information, with what
+    would change it and what it depends on (version / countries / rights)."""
+
+    __tablename__ = "ip_finding"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    case_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("ip_case.id", ondelete="CASCADE"), nullable=False,
+                                               index=True)
+    area: Mapped[str] = mapped_column(String(16), nullable=False)
+    nature: Mapped[str] = mapped_column(String(16), nullable=False)
+    statement: Mapped[str] = mapped_column(Text, nullable=False)
+    source: Mapped[str | None] = mapped_column(Text, nullable=True)
+    would_change: Mapped[str | None] = mapped_column(Text, nullable=True)
+    critical: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    depends: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="open")
+    settled_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    settled_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    reopened_why: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class IpScenario(Base):
+    """A with/without-the-rights cash-flow scenario. ``basis`` fingerprints the version,
+    activities and rights it was computed on: when they change it is marked to redo."""
+
+    __tablename__ = "ip_scenario"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    case_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("ip_case.id", ondelete="CASCADE"), nullable=False,
+                                               index=True)
+    label: Mapped[str] = mapped_column(String(120), nullable=False)
+    inputs: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    assumptions: Mapped[str] = mapped_column(Text, nullable=False)
+    basis: Mapped[str] = mapped_column(String(64), nullable=False)
+    approved_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class IpEvent(Base):
+    """The case history: every change, review, reopening and decision."""
+
+    __tablename__ = "ip_event"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    case_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("ip_case.id", ondelete="CASCADE"), nullable=False,
+                                               index=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    by: Mapped[str] = mapped_column(String(128), nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)

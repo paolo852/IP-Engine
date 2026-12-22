@@ -56,6 +56,9 @@ PERMISSIONS = frozenset(
         # T34 retrospective pilot: run it and see outcomes / give a blind expert call
         "pilot",
         "pilot_expert",
+        # T39 IP check: build the case / review it as patent attorney or legal counsel
+        "ip_case",
+        "ip_review",
         "admin",
     }
 )

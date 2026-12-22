@@ -397,7 +397,7 @@
     </table>
     <p class="src" style="margin:4px 0 0">Unknown factors are left out of the priority, never guessed; they lower the share known. Weights and thresholds: config/priority.yaml. <a href="/priorities">Portfolio shortlist</a></p>
   </details>
-  <p class="src" style="margin:6px 0 0"><a href="/asset/{{ asset.id }}/report">Assessment report A–E</a></p>
+  <p class="src" style="margin:6px 0 0"><a href="/asset/{{ asset.id }}/report">Assessment report A–E</a>{% if role_can is defined and role_can(principal.role, 'ip_case') %} · <a href="/ip-checks?asset={{ asset.id }}#new">Open an IP check</a>{% endif %}</p>
   <details id="evaluate" {{ 'open' if evaluation_runs }}><summary class="src" style="cursor:pointer">Evaluate as of a past date{% if evaluation_runs %} · {{ evaluation_runs | length }} run(s){% endif %}</summary>
     <p class="src" style="margin:6px 0">Replays the diagnosis and the recommendation with only what was dated on or before that day — to compare the Engine with what happened since. Undated inputs, today's status and later judgements are left out; every run is leak-checked and keeps its manifest.</p>
     {% if can.validate %}

@@ -183,3 +183,16 @@ def parse_biblio(payload: bytes | str) -> list[ParsedPatent]:
     root = ET.fromstring(payload)
     docs = [e for e in root.iter() if _local(e.tag) == "exchange-document"]
     return [_parse_document(doc) for doc in docs]
+
+
+def parse_claims(payload: bytes | str) -> tuple[str, str]:
+    """(language, claims text) from an OPS full-text claims response; English first.
+    One claim per line, inner line breaks collapsed. ("", "") when there is none."""
+    root = ET.fromstring(payload)
+    blocks = [(b.get("lang", ""), [" ".join("".join(t.itertext()).split()) for t in _findall(b, "claim-text")])
+              for b in _findall(root, "claims")]
+    blocks = [(lang.upper(), "\n".join(t for t in texts if t)) for lang, texts in blocks]
+    blocks = [b for b in blocks if b[1]]
+    if not blocks:
+        return "", ""
+    return next((b for b in blocks if b[0] == "EN"), blocks[0])

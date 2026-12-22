@@ -142,6 +142,10 @@ def create_app(
 
     register_pilot_routes(app, session_factory=session_factory, principal_fn=_principal, gov=gov,
                           templates=_TEMPLATES, config_dir=config_dir, diagnosis_cfgs=diagnosis_cfgs)
+    from .ipcheck import register_ip_routes
+
+    register_ip_routes(app, session_factory=session_factory, principal_fn=_principal, gov=gov,
+                       templates=_TEMPLATES, config_dir=config_dir)
     from .home import register_home_routes
 
     register_home_routes(app, session_factory=session_factory, principal_fn=_principal, gov=gov, can=_can,

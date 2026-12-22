@@ -1,0 +1,26 @@
+# IP check (T39) — CONFIG, not code (rule 3). The Engine prepares the file; people conclude.
+# It never closes a freedom-to-operate check, signs an opinion or discards a project.
+
+# A freedom-to-operate search older than this (days) must be repeated.
+search_max_age_days: 180
+# Applications are normally published 18 months after filing/priority (Art. 93 EPC): anything
+# filed in this window before the search may exist and be invisible.
+unpublished_months: 18
+# A legal status checked longer ago than this (days) must be checked again.
+status_max_age_days: 180
+# Warn when a planned disclosure falls within this many days and no filing decision is recorded.
+disclosure_alert_days: 90
+# Countries whose national law follows the EPC on earlier, later-published EP applications.
+epc_countries: [AT, BE, BG, CH, CY, CZ, DE, DK, EE, ES, FI, FR, GB, GR, HR, HU, IE, IT, LI, LT, LU, LV,
+                MC, MK, MT, NL, "NO", PL, PT, RO, RS, SE, SI, SK, SM, TR, AL, IS, ME]
+# Design-around: a variant is "easy" when it costs less than this share of the asking price and
+# loses at most this much performance (%).
+design_around:
+  max_cost_share: 0.5
+  max_performance_loss_pct: 10
+valuation:
+  royalty_steps: [0, 0.015, 0.03]     # third-party royalties shown in the table
+  max_years: 25
+comparison:
+  max_chars: 40000
+  max_elements: 40

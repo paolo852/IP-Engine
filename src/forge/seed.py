@@ -623,6 +623,12 @@ def seed_demo(
         session.rollback()
         errors.append(f"need-matching demo: {exc}")
 
+    try:
+        _seed_ip_check(session)
+    except Exception as exc:  # noqa: BLE001 - the demo still works without it
+        session.rollback()
+        errors.append(f"IP check demo: {exc}")
+
     return SeedReport(created=created, skipped=skipped, scored=scored, errors=errors)
 
 
@@ -907,3 +913,68 @@ def reset_demo_once(session: Session, token: str) -> bool:
         marker.set_at = datetime.now(timezone.utc)
     session.commit()
     return True
+
+
+def _seed_ip_check(session: Session) -> None:
+    """One invented IP check on the hydrogen-sensor asset (idempotent): a licence offer
+    whose claim, know-how, third-party title and price each leave one question open."""
+    from datetime import timedelta
+
+    from . import ipcase as ip
+
+    asset = _demo_assets(session).get("Printed hydrogen leak sensor for electrolyser stacks")
+    if asset is None or ip.cases_for(session, asset.id):
+        return
+    today = date.today()
+    by = "demo.pm"
+    case = ip.create_case(session, asset, title="Licence offer for sensor V2 (synthetic)", question="acquire", by=by,
+                          relevant_date=today + timedelta(days=60))
+    v = ip.add_version(session, case, label="V2", by=by, source="Synthetic specification V2, drawing 4", description=(
+        "The V2 sensor has a printed palladium-alloy film on a flexible substrate. A clamp band holds it on the pipe "
+        "(drawing 4). It harvests energy from vibration. The alarm threshold changes with the load of the stack. "
+        "The start-up circuit is supplied by a third party."))["version"]
+    ip.confirm_version(session, case, v, by="demo.techlead")
+    start = (today + timedelta(days=365)).isoformat()
+    ip.set_activities(session, case, [
+        {"country": "IT", "activity": "make", "by": "Synthetic Contract Maker", "third_party": True, "start": start},
+        {"country": "IT", "activity": "sell", "start": start}, {"country": "DE", "activity": "sell", "start": start}], by=by)
+    ip.save_right(session, case, by=by, kind="patent", name="Patent A", holder="Synthetic Energy Institute",
+                  grantor="Synthetic Energy Institute", grant_document="Register extract (synthetic)",
+                  terms={"exclusive": "yes", "field": "electrolyser monitoring", "territories": "IT, DE", "sublicence": "yes",
+                         "improvements": "stay with whoever makes them", "termination": "6 months' notice",
+                         "public_funding": "no"}, source="Licence draft (synthetic), p. 2")
+    ip.save_right(session, case, by=by, kind="know_how", name="Calibration manual", holder="Synthetic Energy Institute",
+                  contributors="a project partner (synthetic)", source="Manual (synthetic), signature page")
+    own = ip.add_reference(session, case, by=by, purpose="own", kind="patent", number="EP-FAKE-1005",
+                           title="Printed hydrogen leak sensor", source="Synthetic register",
+                           text="1. A leak sensor comprising a printed palladium-alloy film on a flexible substrate and a magnetic "
+                                "mount fixing the sensor to the pipe.")
+    ip.add_element(session, case, own, by=by, text="printed palladium-alloy film", result="match",
+                   ref_quote="a printed palladium-alloy film on a flexible substrate",
+                   product_quote="a printed palladium-alloy film on a flexible substrate")
+    ip.add_element(session, case, own, by=by, text="magnetic mount", result="difference",
+                   ref_quote="a magnetic mount fixing the sensor to the pipe", product_quote="A clamp band holds it on the pipe")
+    third = ip.add_reference(session, case, by=by, purpose="fto", kind="patent", number="EP-FAKE-B", title="Start-up circuit for "
+                             "energy-harvesting sensors", source="Synthetic register",
+                             text="1. A start-up circuit for a sensor powered by vibration, comprising a storage capacitor and a "
+                                  "comparator that wakes the sensor.")
+    ip.set_status(session, case, third, by=by, country="DE", status="in_force", source="Synthetic register", checked=today)
+    ip.add_element(session, case, third, by=by, text="sensor powered by vibration", result="match",
+                   ref_quote="a sensor powered by vibration", product_quote="It harvests energy from vibration")
+    ip.add_element(session, case, third, by=by, text="capacitor and comparator that wakes the sensor", result="missing",
+                   ref_quote="a storage capacitor and a comparator that wakes the sensor",
+                   note="ask the supplier for the circuit diagram")
+    d1 = ip.add_reference(session, case, by=by, purpose="prior_art", kind="article", title="D1: leak alarms with a fixed threshold "
+                          "(synthetic)", published_on=today - timedelta(days=900), source="Synthetic library",
+                          text="The printed film sensor triggers the alarm at a fixed threshold.")
+    ip.add_element(session, case, d1, by=by, text="printed film sensor", result="match", ref_quote="The printed film sensor",
+                   product_quote="a printed palladium-alloy film")
+    ip.add_element(session, case, d1, by=by, text="threshold that follows the load", result="difference",
+                   ref_quote="at a fixed threshold", product_quote="The alarm threshold changes with the load of the stack")
+    ip.add_search(session, case, by=by, purpose="fto", source="Synthetic patent database", query="vibration-powered leak sensor",
+                  run_on=today, countries=["IT", "DE"], results=42, exclusions="38 titles on optical sensors")
+    ip.add_scenario(session, case, by=by, label="Licence, sales in Germany", assumptions="Invented planning figures",
+                    inputs=ip.scenario_inputs({"first_year": 3, "last_year": 7, "cash_with": 100000, "cash_without": 0,
+                                               "sales": 2000000, "probability_pct": 50, "rate_pct": 10, "integration": 60000,
+                                               "upfront": 80000}))
+    session.commit()

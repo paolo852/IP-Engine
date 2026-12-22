@@ -17,6 +17,7 @@ from ._pg import PostgresUnavailable, start_embedded
 os.environ["FORGE_TED"] = "0"
 
 _TABLES = (
+    "ip_case",
     "pilot_case",
     "pilot",
     "auth_event",

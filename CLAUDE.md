@@ -380,6 +380,18 @@ Production track (reliability plan, "before any real data"):
   graph layers and "known", and listed on /glossary (sidebar); wider asset titles on the Portfolio.
   Demo upkeep: `forge seed --reset-once TOKEN` / env FORGE_RESET_DEMO rebuilds the synthetic demo once per token
   (kept in table app_marker, 0030), so a host restart never wipes the demo again.
+- **T39** IP check (from "Day One — Valutazione IP"). Done: src/forge/ipcase.py + config/ipcase.yaml, docs/ip-check.md; one
+  case per decision (acquire · file · make/sell · price) on an asset: product versions (never edited, a change = new version),
+  activities per country, rights (registered holder vs who can grant, terms, funded-project agreements, code/data, secrets),
+  comparisons element by element (both quotes checked by code, else suspended; dependent claims include parents; alternatives
+  = one element; numeric ranges computed), prior art by date (Art. 54(2) / 54(3) + 56 EPC, never combined for novelty), FTO
+  table per country (status + check date + expiry, search age, 18 unpublished months), design-around, with/without price with
+  third-party royalty and break-even. Open points recomputed every time: each names the document to ask for and whom; the first
+  = the next question. Targeted reopening on a new version / country / right; decision by the committee keeps what was open.
+  Engine proposal of a comparison in two passes (second looks for counter-evidence), src/forge/enrichment/claim_compare.py;
+  biblio + claims by number from EPO OPS (number only is sent). Never closes an FTO check. Permissions ip_case / ip_review
+  (role ip_counsel) / decide; confidential cases. Tables 0031. Not yet: automatic prior-art/FTO search, register status feeds,
+  original files with page coordinates + OCR, separate Day One / fund spaces, comparison of review times, portfolio value.
 ---
 ## 9. Test fixtures
 Public patent **US10041971B2** (diamond NV-centre scanning sensor) is the standard
