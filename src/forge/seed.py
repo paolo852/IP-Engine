@@ -923,8 +923,10 @@ def _seed_ip_check(session: Session) -> None:
     from . import ipcase as ip
 
     asset = _demo_assets(session).get("Printed hydrogen leak sensor for electrolyser stacks")
-    if asset is None or ip.cases_for(session, asset.id):
+    if asset is None:
         return
+    if ip.cases_for(session, asset.id):
+        return _seed_ip_search(session, asset)
     today = date.today()
     by = "demo.pm"
     case = ip.create_case(session, asset, title="Licence offer for sensor V2 (synthetic)", question="acquire", by=by,
@@ -977,4 +979,33 @@ def _seed_ip_check(session: Session) -> None:
                     inputs=ip.scenario_inputs({"first_year": 3, "last_year": 7, "cash_with": 100000, "cash_without": 0,
                                                "sales": 2000000, "probability_pct": 50, "rate_pct": 10, "integration": 60000,
                                                "upfront": 80000}))
+    session.commit()
+    _seed_ip_search(session, asset)
+
+
+def _seed_ip_search(session: Session, asset) -> None:
+    """Three invented search results waiting in the demo IP check (idempotent, also on a demo
+    seeded before the search existed)."""
+    from . import ipcase as ip
+    from .db.models import IpCandidate, IpSearch
+
+    case = next((c for c in ip.cases_for(session, asset.id) if c.title.endswith("(synthetic)")), None)
+    if case is None or any(s.auto for s in case.searches):
+        return
+    concepts = [["leak sensor", "gas sensor"], ["energy harvesting", "self-powered"], ["vibration"]]
+    search = IpSearch(version_id=ip.current_version(case).id, purpose="fto", source="Synthetic patent database (demo)", auto=True,
+                      run_on=date.today(), query="leak sensor / gas sensor; energy harvesting / self-powered; vibration",
+                      countries=sorted({a["country"] for a in case.activities}), results=3, recorded_by="demo.pm",
+                      detail={"concepts": concepts, "limits": [], "known": [], "known_found": [], "top": 30, "queries": [
+                          {"cql": "invented for the demo, nothing was sent", "says": "every concept", "total": 3, "read": 3,
+                           "error": None}]})
+    case.searches.append(search)
+    session.flush()
+    for rank, (num, title, who, why) in enumerate((
+            ("EP-FAKE-C", "Self-powered gas leak sensor for pipes", "Synthetic Pipe Systems", "every concept"),
+            ("EP-FAKE-D", "Vibration energy harvester for sensor nodes", "Synthetic Harvest Works", "2 of 3 concepts"),
+            ("EP-FAKE-E", "Optical gas sensor with vibration damping", "Synthetic Optics", "2 of 3 concepts")), start=1):
+        case.candidates.append(IpCandidate(search_id=search.id, rank=rank, number=num, title=title, applicants=who, why=why,
+                                           abstract="Invented abstract for the demo.", members=[{"number": num, "published": None}],
+                                           status="proposed"))
     session.commit()

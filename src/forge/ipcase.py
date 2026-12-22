@@ -590,6 +590,21 @@ class FtoRow:
     text: str
 
 
+def where_to_look(ref: IpReference, country: str, cfg: dict) -> str:
+    """What the publications of the family say about a country. Never a legal status."""
+    if not ref.members:
+        return "check the national register"
+    here = [m["number"] for m in ref.members if m["country"] == country]
+    if here:
+        return f"published there as {', '.join(here)}: check the national register"
+    ep = [m["number"] for m in ref.members if m["country"] == "EP"]
+    if ep and country in cfg["epc_countries"]:
+        return f"European family member {ep[-1]}: check validation or unitary effect in {country}"
+    if any(m["country"] == "WO" for m in ref.members):
+        return f"international application in the family: check whether it entered {country}"
+    return f"no publication for {country} in this family at the EPO: confirm in the national register"
+
+
 def _start(case: IpCase, country: str) -> date | None:
     starts = [a["start"] for a in case.activities if a["country"] == country]
     if not starts or not all(starts):
@@ -610,7 +625,7 @@ def fto_table(case: IpCase, cfg: dict, *, today: date | None = None) -> list[Fto
                 "status not checked"
             expires = date.fromisoformat(st["expires"]) if st.get("expires") else None
             if status == "unknown" or stale:
-                level, text = "open", "check the national register" if not stale else "the status check is out of date"
+                level, text = "open", where_to_look(ref, c, cfg) if not stale else "the status check is out of date"
             elif status in ("ceased", "not_filed"):
                 level, text = "lower", "no title in force there on the day of the check"
             elif expires and start and expires < start:
@@ -881,6 +896,38 @@ def _rights_gaps(case: IpCase) -> list[Gap]:
     return out
 
 
+def _search_gaps(case: IpCase, v: IpVersion | None, purpose: str) -> list[Gap]:
+    """What the Engine's own searches leave open. They never count as complete: EPO searches
+    titles and abstracts, and only patents."""
+    area = "fto" if purpose == "fto" else "patentability"
+    mine = [s for s in case.searches if s.purpose == purpose]
+    auto = [s for s in mine if s.auto and v and s.version_id == v.id]
+    out: list[Gap] = []
+    ids = {s.id for s in mine}
+    waiting = sum(c.status == "proposed" and c.search_id in ids for c in case.candidates)
+    if waiting:
+        out.append(Gap(area, f"{waiting} document{'s' if waiting > 1 else ''} found by the EPO search not looked at yet",
+                       "Add each one to the comparisons, or exclude it with a reason", "Analyst",
+                       purpose == "fto" or case.question == "file"))
+    if not auto:
+        return out
+    last = auto[-1]
+    missed = [n for n in last.detail.get("known", []) if n not in last.detail.get("known_found", [])]
+    if missed:
+        out.append(Gap(area, f"The last EPO search did not bring up {', '.join(missed)}, already in the file, among its first "
+                             f"{last.detail.get('top')} results", "Change the concepts or classes and search again",
+                       "Patent attorney"))
+    for text in last.detail.get("limits", []):
+        out.append(Gap(area, f"EPO search: {text}", "Run it again, or narrow it", "Analyst"))
+    if not last.reviewed_by:
+        out.append(Gap(area, "Concepts and classes of the EPO search not reviewed", "The specialist confirms or corrects them",
+                       "Patent attorney"))
+    if purpose == "prior_art" and all(s.auto for s in mine if s.version_id == v.id):
+        out.append(Gap(area, "Only patent titles and abstracts searched", "A search of articles, theses, full texts and the "
+                       "authors' own disclosures", "Patent attorney"))
+    return out
+
+
 def _ref_name(r: IpReference) -> str:
     return r.number or r.title
 
@@ -930,6 +977,7 @@ def gaps(case: IpCase, cfg: dict, *, today: date | None = None) -> list[Gap]:
             out.append(Gap("patentability", "No prior-art search recorded for this version",
                            "A worldwide search of patents (expired too), articles, theses and the authors' own disclosures",
                            "Patent attorney", case.question == "file"))
+        out += _search_gaps(case, v, "prior_art")
         for row in rows:
             name = _ref_name(row.ref)
             if row.use == "unknown" and case.relevant_date:
@@ -966,12 +1014,16 @@ def gaps(case: IpCase, cfg: dict, *, today: date | None = None) -> list[Gap]:
                                "Patent attorney", True))
             else:
                 last = max(valid, key=lambda s: s.run_on)
+                if all(s.auto for s in valid):
+                    out.append(Gap("fto", f"{c}: searched only in titles and abstracts", f"A search of the claims in force in {c}",
+                                   "Patent attorney", True))
                 if (today - last.run_on).days > cfg["search_max_age_days"]:
                     out.append(Gap("fto", f"{c}: last search {last.run_on}, out of date", "Repeat the search",
                                    "Patent attorney", True))
                 if last.unavailable:
                     out.append(Gap("fto", f"{c}: source not available in the last search: {last.unavailable}",
                                    "Search it by other means", "Analyst"))
+        out += _search_gaps(case, v, "fto")
         for row in fto_table(case, cfg, today=today):
             if row.level == "counsel":
                 out.append(Gap("fto", f"{_ref_name(row.ref)} in {row.country}: {row.text}",

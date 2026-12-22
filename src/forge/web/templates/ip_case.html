@@ -90,7 +90,7 @@
   </div>
 </div>
 
-<nav class="jump" aria-label="Sections"><a href="#points">Open points</a><a href="#product">Product</a><a href="#rights">Rights</a><a href="#documents">Comparisons</a><a href="#patentability">Patentability</a><a href="#fto">Freedom to operate</a><a href="#price">Price</a><a href="#searches">Searches</a><a href="#history">History</a></nav>
+<nav class="jump" aria-label="Sections"><a href="#points">Open points</a><a href="#product">Product</a><a href="#rights">Rights</a>{% if case.candidates %}<a href="#found">Found at the EPO</a>{% endif %}<a href="#documents">Comparisons</a><a href="#patentability">Patentability</a><a href="#fto">Freedom to operate</a><a href="#price">Price</a><a href="#searches">Searches</a><a href="#history">History</a></nav>
 
 {% macro gap(g) %}<li>{% if g.critical %}<span class="flag stuck">critical</span>{% endif %} <span class="flag todo">{{ ip.NATURES[g.nature] }}</span> {{ g.text }}
   <div class="src">{{ ip.AREAS[g.area] }}{% if g.ask %} · to settle it: {{ g.ask }}{% endif %}{% if g.whom %} · {{ g.whom }}{% endif %}</div></li>{% endmacro %}
@@ -152,6 +152,32 @@
   {% else %}<p class="muted">No right recorded.</p>{% endfor %}
   {% if can_edit %}<details class="add"><summary>Add a right</summary>{{ right_form(none) }}</details>{% endif %}
 </div>
+
+{% set todo = case.candidates | selectattr('status', 'equalto', 'proposed') | list %}{% set out = case.candidates | selectattr('status', 'equalto', 'excluded') | list %}
+{% if case.candidates %}
+<div class="card" id="found">
+  <h2>Found at the EPO</h2>
+  {% for key, label in {'fto': 'Third-party titles', 'prior_art': 'Prior art'}.items() %}
+  {% set ids = case.searches | selectattr('purpose', 'equalto', key) | map(attribute='id') | list %}
+  {% set rows = todo | selectattr('search_id', 'in', ids) | list %}
+  {% if rows %}
+  <h3>{{ label }}: {{ rows | length }} to look at</h3>
+  <form method="post" action="{{ base }}/exclude-found" id="ex-{{ key }}"></form>
+  {% macro row(c) %}<div style="display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line)">
+    {% if can_edit %}<input type="checkbox" name="ids" value="{{ c.id }}" form="ex-{{ key }}" aria-label="Select {{ c.number }}" style="margin-top:4px;flex:none">{% endif %}
+    <div style="min-width:0;flex:1;overflow-wrap:anywhere"><b>{{ c.title }}</b>
+      <div class="src"><a href="{{ espacenet(c.number) }}" target="_blank" rel="noopener">{{ c.number }}</a>{% if c.applicants %} · {{ c.applicants }}{% endif %} · filed or priority {{ c.effective_on or 'unknown' }} · published {{ c.published_on or 'unknown' }}{% if c.members | length > 1 %} · {{ c.members | length }} publications{% endif %}</div>
+      <div class="src">Why: {{ c.why }}</div>
+      {% if c.abstract %}<details class="add" style="margin-top:4px"><summary>Abstract</summary><p style="font-size:13.5px">{{ c.abstract }}</p></details>{% endif %}
+      {% if can_edit %}<form method="post" action="{{ base }}/add-found" style="margin-top:6px"><input type="hidden" name="id" value="{{ c.id }}"><button class="btn-sm ghost" type="submit" data-busy="Reading the claims…">Add to the comparisons</button></form>{% endif %}</div></div>{% endmacro %}
+  {% for c in rows[:10] %}{{ row(c) }}{% endfor %}
+  {% if rows | length > 10 %}<details class="add"><summary>{{ rows | length - 10 }} more</summary>{% for c in rows[10:] %}{{ row(c) }}{% endfor %}</details>{% endif %}
+  {% if can_edit %}<div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><input type="text" name="reason" form="ex-{{ key }}" required placeholder="Reason, e.g. optical sensors" aria-label="Reason for excluding" style="flex:1;min-width:180px"><button class="btn-sm ghost" type="submit" form="ex-{{ key }}">Exclude the ticked ones</button></div>{% endif %}
+  {% endif %}{% endfor %}
+  {% if not todo %}<p class="muted">Every document found has been looked at.</p>{% endif %}
+  {% if out %}<details class="add"><summary>{{ out | length }} excluded</summary><ul class="pts">{% for c in out %}<li>{{ c.number }} {{ c.title }}<div class="src">{{ c.reason }} · {{ c.decided_by }}</div>{% if can_edit %}<form method="post" action="{{ base }}/restore"><input type="hidden" name="id" value="{{ c.id }}"><button class="btn-sm ghost" type="submit">Propose it again</button></form>{% endif %}</li>{% endfor %}</ul></details>{% endif %}
+</div>
+{% endif %}
 
 <div class="card" id="documents">
   <h2>Comparisons, element by element</h2>
@@ -231,7 +257,11 @@
 
 <div class="card" id="searches">
   <h2>Searches</h2>
-  {% if case.searches %}<div class="scroll"><table><thead><tr><th>Date</th><th>Purpose</th><th>Source and query</th><th>Countries</th><th>Limits</th></tr></thead><tbody>{% for x in case.searches %}<tr><td class="nw">{{ x.run_on }}</td><td>{{ ip.PURPOSES[x.purpose] }}</td><td>{{ x.source }}<div class="src">{{ x.query }}{% if x.results is not none %} · {{ x.results }} results{% endif %}</div></td><td>{{ (x.countries or []) | join(', ') or 'worldwide' }}</td><td class="src">{% if x.exclusions %}excluded: {{ x.exclusions }}{% endif %}{% if x.unavailable %} not available: {{ x.unavailable }}{% endif %}</td></tr>{% endfor %}</tbody></table></div>{% else %}<p class="muted">No search recorded.</p>{% endif %}
+  {% if can_edit and v %}<p style="margin:0 0 12px"><a href="{{ base }}/epo-search?purpose={{ 'prior_art' if case.question == 'file' else 'fto' }}">Search the EPO</a></p>{% endif %}
+  {% if case.searches %}<div class="scroll"><table><thead><tr><th>Date</th><th>Purpose</th><th>Source and query</th><th>Countries</th><th>Limits</th></tr></thead><tbody>{% for x in case.searches %}<tr><td class="nw">{{ x.run_on }}</td><td>{{ ip.PURPOSES[x.purpose] }}</td><td>{{ x.source }}<div class="src">{{ x.query }}{% if x.results is not none %} · {{ x.results }} {{ 'families' if x.auto else 'results' }}{% endif %}</div>
+    {% if x.auto %}<details class="add" style="margin-top:4px"><summary>What was sent</summary>{% for q in x.detail.queries %}<div class="src" style="overflow-wrap:anywhere">{{ q.says }}: {{ q.read }} of {{ q.total }} read{% if q.error %} · failed: {{ q.error }}{% endif %}<br><code>{{ q.cql }}</code></div>{% endfor %}</details>
+    <div class="src">{% if x.reviewed_by %}reviewed by {{ x.reviewed_by }}{% else %}concepts not reviewed{% endif %}</div>
+    {% if can_review and not x.reviewed_by %}<form method="post" action="{{ base }}/review-search"><input type="hidden" name="id" value="{{ x.id }}"><button class="btn-sm ghost" type="submit">Confirm concepts and classes</button></form>{% endif %}{% endif %}</td><td>{{ (x.countries or []) | join(', ') or 'worldwide' }}</td><td class="src">{% if x.exclusions %}excluded: {{ x.exclusions }}{% endif %}{% if x.unavailable %} not available: {{ x.unavailable }}{% endif %}{% if x.auto %}{% for l in x.detail.limits %}<div>{{ l }}</div>{% endfor %}<div>titles and abstracts only</div>{% endif %}</td></tr>{% endfor %}</tbody></table></div>{% else %}<p class="muted">No search recorded.</p>{% endif %}
   {% if can_edit %}<details class="add"><summary>Record a search</summary><form method="post" action="{{ base }}/search" class="form"><div class="fields"><div><label>Purpose<select name="purpose">{{ opts({'fto': 'Third-party titles', 'prior_art': 'Prior art'}) }}</select></label></div>{{ inp('source', 'Database', req=True) }}{{ inp('run_on', 'Date', 'date', today, req=True) }}{{ inp('countries', 'Countries', hint='required for third-party titles') }}{{ inp('results', 'Results') }}{{ inp('exclusions', 'Excluded, and why') }}{{ inp('unavailable', 'Sources not available') }}</div><label>Query <span class="hint">leave out confidential details</span><textarea name="query" required></textarea></label><div class="actions"><button class="btn-sm" type="submit">Save</button></div></form></details>{% endif %}
 </div>
 

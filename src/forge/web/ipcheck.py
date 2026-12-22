@@ -12,8 +12,10 @@ from datetime import date
 from urllib.parse import quote
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
+from .. import epo_search as epo
 from .. import ipcase as ip
 from ..db.models import Asset, IpCase
 from ..governance import AuthorizationError, authorize, permissions_for
@@ -40,33 +42,14 @@ def _int(value: str, what: str) -> int | None:
     return int(value)
 
 
-def fetch_reference(number: str, config_dir: str) -> dict:
-    """Title, dates and claims of a publication from EPO OPS. Only the publication number
-    is sent. Raises IpCaseError with the reason."""
-    if not os.environ.get("FORGE_EPO_OPS_KEY"):
-        raise ip.IpCaseError("EPO access is not configured (FORGE_EPO_OPS_KEY): enter the document by hand")
+def epo_client(config_dir: str):
+    """The EPO client, or IpCaseError saying why there is none."""
+    if not (os.environ.get("FORGE_EPO_OPS_KEY") and os.environ.get("FORGE_EPO_OPS_SECRET")):
+        raise ip.IpCaseError("EPO access is not configured (FORGE_EPO_OPS_KEY, FORGE_EPO_OPS_SECRET): enter it by hand")
     from ..config import load_connectors_config
     from ..connectors.epo_ops import OpsClient, OpsSettings
-    from ..connectors.epo_ops.parser import parse_biblio, parse_claims
 
-    client = OpsClient(OpsSettings.from_config(load_connectors_config(f"{config_dir}/connectors.yaml")))
-    try:
-        raw = client.fetch_biblio(number)
-        found = [p for p in parse_biblio(raw.payload) if p.publication_id]
-        claims = client.fetch_claims(number)
-    except Exception as exc:  # noqa: BLE001 - network, credentials, unknown number
-        raise ip.IpCaseError(f"EPO: {exc}") from exc
-    if not found:
-        raise ip.IpCaseError(f"EPO has no record for {number}")
-    p = found[0]
-    lang, text = parse_claims(claims[0]) if claims else ("", "")
-    eff = p.priority_date or p.application_date
-    return {"title": p.title or p.publication_id, "number": p.publication_id,
-            "published_on": date.fromisoformat(p.publication_date) if p.publication_date else None,
-            "effective_on": date.fromisoformat(eff) if eff else None, "text": text,
-            "kind": ("ep_application" if p.country == "EP" and (p.kind or "").startswith("A") else
-                     "patent" if (p.kind or "").startswith(("B", "C")) else "other_application"),
-            "source": f"EPO OPS, {raw.retrieved_at:%Y-%m-%d}" + (f", claims in {lang}" if text else ", no claims text")}
+    return OpsClient(OpsSettings.from_config(load_connectors_config(f"{config_dir}/connectors.yaml")))
 
 
 def register_ip_routes(app: FastAPI, *, session_factory, principal_fn, gov, templates, config_dir: str) -> None:
@@ -157,7 +140,7 @@ def register_ip_routes(app: FastAPI, *, session_factory, principal_fn, gov, temp
             return templates.TemplateResponse(request, "ip_case.html", {
                 "case": case, "s": ip.summarise(case, cfg), "ip": ip, "v": ip.current_version(case),
                 "charts": [ip.chart(case, r) for r in case.references], "suspended": ip.suspended,
-                "prior": prior, "closest": closest, "fto": ip.fto_table(case, cfg), "easy": ip.easy_variants(case, cfg),
+                "prior": prior, "closest": closest, "fto": ip.fto_table(case, cfg), "easy": ip.easy_variants(case, cfg), "espacenet": epo.espacenet,
                 "decision": ip.last_decision(case), "can_edit": "ip_case" in perms, "can_review": "ip_review" in perms,
                 "can_decide": "decide" in perms, "today": date.today(), "principal": principal, "mode": gov.mode,
                 "nav": "ipchecks", "note": note, "error": error})
@@ -215,9 +198,10 @@ def register_ip_routes(app: FastAPI, *, session_factory, principal_fn, gov, temp
         if f("fetch"):
             if not f("number").strip():
                 raise ip.IpCaseError("enter the publication number to fetch")
-            data = fetch_reference(f("number"), config_dir)
-        ip.add_reference(session, case, by=by, purpose=f("purpose"), family=f("family"), **data)
-        return "document added" + ("" if data["text"] else ": paste its claims to compare it")
+            ref = epo.add_from_epo(session, case, f("number"), epo_client(config_dir), by=by, purpose=f("purpose"))
+        else:
+            ref = ip.add_reference(session, case, by=by, purpose=f("purpose"), family=f("family"), **data)
+        return "document added" + ("" if ref.text else ": paste its claims to compare it")
 
     def _status(session, case, f, by):
         ip.set_status(session, case, _child(case.references, f("id"), "document"), by=by, country=f("country"),
@@ -307,6 +291,18 @@ def register_ip_routes(app: FastAPI, *, session_factory, principal_fn, gov, temp
                   conditions=f("conditions"))
         return "decision recorded"
 
+    def _add_found(session, case, f, by):
+        ref = epo.add_candidate(session, case, _child(case.candidates, f("id"), "document"), epo_client(config_dir), by=by)
+        return f"{ref.number} added to the comparisons" + ("" if ref.text else ": EPO has no claims text, paste it")
+
+    def _restore(session, case, f, by):
+        epo.restore_candidate(session, case, _child(case.candidates, f("id"), "document"), by=by)
+        return "document proposed again"
+
+    def _reviewed(session, case, f, by):
+        epo.review_search(session, case, _child(case.searches, f("id"), "search"), by=by)
+        return "search reviewed"
+
     actions = {  # form -> (permission, handler, section of the page)
         "version": ("ip_case", _version, "product"), "confirm": ("ip_case", _confirm, "product"),
         "activity": ("ip_case", _activity, "product"), "right": ("ip_case", _right, "rights"),
@@ -317,8 +313,90 @@ def register_ip_routes(app: FastAPI, *, session_factory, principal_fn, gov, temp
         "reopen": ("ip_case", _reopen, "points"), "relevant-date": ("ip_case", _date_set, "patentability"),
         "disclosure": ("ip_case", _disclosure, "patentability"), "variant": ("ip_case", _variant, "price"),
         "scenario": ("ip_case", _scenario, "price"), "approve": ("decide", _approve, "price"),
-        "decide": ("decide", _decide, "decision"),
+        "decide": ("decide", _decide, "decision"), "add-found": ("ip_case", _add_found, "found"),
+        "restore": ("ip_case", _restore, "found"), "review-search": ("ip_review", _reviewed, "searches"),
     }
+
+    # -- EPO search (T40): form -> preview of what will be sent -> run -------------------
+    @app.get("/ip-check/{cid}/epo-search", response_class=HTMLResponse)
+    def search_form(request: Request, cid: str, purpose: str = "fto") -> HTMLResponse:
+        principal = principal_fn()
+        _need(principal, "ip_case")
+        session = session_factory()
+        try:
+            return _search_page(request, _get(session, cid, principal), principal, purpose=purpose)
+        finally:
+            session.close()
+
+    def _search_page(request, case, principal, *, purpose, concepts="", classes=None, plan=None, error=None, note=None):
+        last = next((x for x in reversed(case.searches) if x.auto and x.purpose == purpose), None)
+        if not concepts and last is not None:
+            concepts = "\n".join("; ".join(g) for g in last.detail.get("concepts", []))
+        return templates.TemplateResponse(request, "ip_search.html", {
+            "case": case, "ip": ip, "purpose": purpose if purpose in ("fto", "prior_art") else "fto", "concepts": concepts,
+            "classes": epo.asset_classes(case) if classes is None else classes, "plan": plan, "v": ip.current_version(case),
+            "limits": epo.settings(ip.load_ipcase_config(cfg_path)), "principal": principal, "mode": gov.mode,
+            "nav": "ipchecks", "error": error, "note": note}, status_code=200)
+
+    @app.post("/ip-check/{cid}/epo-search")
+    async def search_post(request: Request, cid: str):
+        principal = principal_fn()
+        _need(principal, "ip_case")
+        form = await request.form()
+        f = lambda k: str(form.get(k) or "")  # noqa: E731
+
+        def work():
+            session = session_factory()
+            try:
+                case, cfg = _get(session, cid, principal), ip.load_ipcase_config(cfg_path)
+                shown = dict(purpose=f("purpose"), concepts=f("concepts"), classes=f("classes"))
+                plan = None
+                try:
+                    if f("do") == "suggest":
+                        from .adding import document_llm
+
+                        llm, why = document_llm(config_dir, gov)
+                        if llm is None:
+                            raise ip.IpCaseError(f"the Engine cannot suggest concepts: {why}. Write them by hand")
+                        shown["concepts"], shown["classes"] = epo.suggest(case, llm, cfg)
+                        return _search_page(request, case, principal, **shown, note="Draft: check every term before the preview")
+                    plan = epo.build_plan(case, cfg, purpose=f("purpose"), concepts=f("concepts"), classes=f("classes"))
+                    if f("do") != "run":
+                        return _search_page(request, case, principal, **shown, plan=plan)
+                    if not f("checked"):
+                        raise ip.IpCaseError("confirm that the terms reveal nothing confidential")
+                    r = epo.run_search(session, case, plan, epo_client(config_dir), cfg=cfg, by=principal.name)
+                    n = sum(c.search_id == r.id and c.status == "proposed" for c in case.candidates)
+                    session.commit()
+                    return RedirectResponse(f"/ip-check/{cid}?note=" + quote(f"search done: {n} document(s) to look at") + "#found",
+                                            status_code=303)
+                except ip.IpCaseError as exc:
+                    session.rollback()
+                    return _search_page(request, _get(session, cid, principal), principal, **shown, plan=plan, error=str(exc))
+            finally:
+                session.close()
+
+        return await run_in_threadpool(work)
+
+    @app.post("/ip-check/{cid}/exclude-found")
+    async def exclude_found(request: Request, cid: str):
+        principal = principal_fn()
+        _need(principal, "ip_case")
+        form = await request.form()
+        session = session_factory()
+        try:
+            case = _get(session, cid, principal)
+            try:
+                n = epo.exclude_candidates(session, case, [str(x) for x in form.getlist("ids")], by=principal.name,
+                                           reason=str(form.get("reason") or ""))
+                session.commit()
+                q = "note=" + quote(f"{n} document(s) excluded")
+            except ip.IpCaseError as exc:
+                session.rollback()
+                q = "error=" + quote(str(exc))
+            return RedirectResponse(f"/ip-check/{cid}?{q}#found", status_code=303)
+        finally:
+            session.close()
 
     @app.post("/ip-check/{cid}/{action}")
     async def ip_change(request: Request, cid: str, action: str):
@@ -328,16 +406,20 @@ def register_ip_routes(app: FastAPI, *, session_factory, principal_fn, gov, temp
         perm, handler, anchor = actions[action]
         _need(principal, perm)
         form = await request.form()
-        session = session_factory()
-        try:
-            case = _get(session, cid, principal)
+
+        def work():
+            session = session_factory()
             try:
-                msg = handler(session, case, lambda k: str(form.get(k) or ""), principal.name)
-                session.commit()
-                q = "note=" + quote(re.sub(r"\s+", " ", msg))
-            except ip.IpCaseError as exc:
-                session.rollback()
-                q = "error=" + quote(str(exc))
-            return RedirectResponse(f"/ip-check/{cid}?{q}#{anchor}", status_code=303)
-        finally:
-            session.close()
+                case = _get(session, cid, principal)
+                try:
+                    msg = handler(session, case, lambda k: str(form.get(k) or ""), principal.name)
+                    session.commit()
+                    q = "note=" + quote(re.sub(r"\s+", " ", msg))
+                except ip.IpCaseError as exc:
+                    session.rollback()
+                    q = "error=" + quote(str(exc))
+                return RedirectResponse(f"/ip-check/{cid}?{q}#{anchor}", status_code=303)
+            finally:
+                session.close()
+
+        return await run_in_threadpool(work)     # some of these call the EPO or the model

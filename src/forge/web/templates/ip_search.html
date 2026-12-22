@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Search the EPO — {{ case.title }} — FORGE{% endblock %}
+{% set base = '/ip-check/' ~ case.id %}
+{% block content %}
+<style>
+  .fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:0 14px; align-items:end; }
+  .fields input, .fields select { width:100%; font-weight:400; margin-top:3px; }
+  .form label textarea { font-weight:400; margin-top:3px; }
+  details.add { margin-top:12px; } details.add > summary { cursor:pointer; color:var(--accent); font-size:13.5px; font-weight:600; }
+  .pts { list-style:none; margin:0; padding:0; } .pts li { padding:10px 0; border-top:1px solid var(--line); font-size:14px; }
+  .pts li:first-child { border-top:none; }
+  .scroll { overflow-x:auto; } .card { min-width:0; } .card .pill { white-space:normal; } .card summary, .card p { overflow-wrap:anywhere; }
+  .card table { font-size:13.5px; }
+  .jump { display:flex; gap:14px; flex-wrap:wrap; font-size:13.5px; margin:0 0 16px; }
+</style>
+<p class="back"><a href="{{ base }}">&larr; {{ case.title }}</a></p>
+<h2 class="page">Search the EPO</h2>
+<p class="lead">Finds patents by their titles and abstracts, one result per family. A specialist still searches the claims in force.</p>
+{% if error %}<p class="flash bad" role="alert">{{ error }}</p>{% endif %}
+{% if note %}<p class="flash good">{{ note }}</p>{% endif %}
+{% if plan %}
+<div class="card" id="preview">
+  <h2>What will be sent to the EPO</h2>
+  <ul class="pts">{% for q in plan.queries %}<li>{{ q.says }}<div class="src" style="overflow-wrap:anywhere"><code>{{ q.cql }}</code></div></li>{% endfor %}
+  {% for n in plan.cited_from %}<li>documents cited in the examination of {{ n }}<div class="src">only the patent numbers are sent</div></li>{% endfor %}</ul>
+  <form method="post" action="{{ base }}/epo-search" class="form"><input type="hidden" name="do" value="run"><input type="hidden" name="purpose" value="{{ purpose }}"><input type="hidden" name="concepts" value="{{ plan.concepts | map('join', '; ') | join('&#10;' | safe) }}"><input type="hidden" name="classes" value="{{ classes }}">
+    <label style="font-weight:400"><input type="checkbox" name="checked" value="1" required> These terms reveal nothing confidential about the product</label>
+    <div class="actions"><button type="submit" data-busy="Searching…">Run the search</button></div></form>
+</div>
+{% endif %}
+<div class="card">
+  <h2>{{ 'Change the search' if plan else 'What to look for' }}</h2>
+  <form method="post" action="{{ base }}/epo-search" class="form">
+    <label>Looking for<select name="purpose"><option value="fto" {{ 'selected' if purpose == 'fto' }}>Third-party titles that could stop us</option><option value="prior_art" {{ 'selected' if purpose == 'prior_art' }}>Prior art against our invention</option></select></label>
+    <label>Concepts <span class="hint">one per line, in English; synonyms separated by ;</span><textarea name="concepts" rows="5" placeholder="leak sensor; gas sensor&#10;energy harvesting; self-powered&#10;vibration">{{ concepts }}</textarea></label>
+    <label>Patent classes <span class="hint">optional, e.g. G01N27/12</span><input type="text" name="classes" value="{{ classes }}"></label>
+    <p class="src">Up to {{ limits.max_terms }} terms in all. Use general words: they leave this system.</p>
+    <div class="actions"><button type="submit" name="do" value="preview">Show what will be sent</button><button type="submit" name="do" value="suggest" class="ghost" data-busy="Reading…">Suggest concepts from {{ v.label if v else 'the product' }}</button></div>
+  </form>
+</div>
+{% endblock %}

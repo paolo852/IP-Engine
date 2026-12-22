@@ -1558,6 +1558,8 @@ class IpCase(Base):
                                                        order_by="IpFinding.created_at")
     scenarios: Mapped[list["IpScenario"]] = relationship(cascade="all, delete-orphan",
                                                          order_by="IpScenario.created_at")
+    candidates: Mapped[list["IpCandidate"]] = relationship(cascade="all, delete-orphan",
+                                                           order_by="IpCandidate.rank")
     events: Mapped[list["IpEvent"]] = relationship(cascade="all, delete-orphan", order_by="IpEvent.at")
 
 
@@ -1620,6 +1622,8 @@ class IpReference(Base):
     text: Mapped[str] = mapped_column(Text, nullable=False, default="")
     source: Mapped[str] = mapped_column(Text, nullable=False)
     statuses: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    # publications of the same family: [{number, country, kind, published}] — where to look, not a status
+    members: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
 
 
@@ -1673,7 +1677,38 @@ class IpSearch(Base):
     results: Mapped[int | None] = mapped_column(Integer, nullable=True)
     exclusions: Mapped[str | None] = mapped_column(Text, nullable=True)
     unavailable: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # T40: a search run by the Engine — every query sent with its totals, and the limits it met
+    auto: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    detail: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    reviewed_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     recorded_by: Mapped[str] = mapped_column(String(128), nullable=False)
+
+
+class IpCandidate(Base):
+    """A patent family an Engine search found, waiting for a person: added to the
+    comparisons or excluded with a reason (T40)."""
+
+    __tablename__ = "ip_candidate"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    case_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("ip_case.id", ondelete="CASCADE"), nullable=False,
+                                               index=True)
+    search_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("ip_search.id", ondelete="CASCADE"), nullable=False)
+    rank: Mapped[int] = mapped_column(Integer, nullable=False)
+    number: Mapped[str] = mapped_column(String(64), nullable=False)
+    family: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    applicants: Mapped[str | None] = mapped_column(Text, nullable=True)
+    abstract: Mapped[str | None] = mapped_column(Text, nullable=True)
+    published_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    effective_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    members: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    why: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="proposed")
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    decided_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class IpFinding(Base):

@@ -244,6 +244,26 @@ class OpsClient:
                 continue
         return None
 
+    def fetch_family(self, ref: str) -> bytes | None:
+        """XML of the INPADOC family of one publication, or None when EPO has none."""
+        for fmt, candidate in self.reference_candidates(ref):
+            url = f"{self.settings.base_url}/family/publication/{fmt}/{urllib.parse.quote(candidate, safe='')}"
+            try:
+                return self.fetch(url, ref=ref)[0]
+            except OpsNotFound:
+                continue
+        return None
+
+    def search_biblio(self, cql: str, start: int, end: int) -> bytes | None:
+        """One page of a search with bibliographic data; None when nothing matches
+        (OPS answers 404)."""
+        url = (f"{self.settings.base_url}/published-data/search/biblio?q={urllib.parse.quote(cql)}"
+               f"&Range={start}-{end}")
+        try:
+            return self.fetch(url, ref=cql)[0]
+        except OpsNotFound:
+            return None
+
     def fetch(self, url: str, *, ref: str = "") -> tuple[bytes, str]:
         """Authenticated GET of an OPS URL → (body, content-type).
 

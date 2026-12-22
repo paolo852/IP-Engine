@@ -24,3 +24,15 @@ valuation:
 comparison:
   max_chars: 40000
   max_elements: 40
+# Search run by the Engine on EPO Open Patent Services (T40). Only the search terms, classes
+# and patent numbers shown in the preview are sent.
+epo_search:
+  max_terms: 10              # EPO refuses longer queries
+  max_words_per_term: 5      # a longer phrase is a description, not a search term
+  max_queries: 8
+  max_per_query: 200         # publications read per query (pages of 100)
+  max_candidates: 100        # families kept for a person to look at
+  top: 30                    # "known documents found among the first N families"
+  # prior art: how long after the relevant date an earlier application can still be published
+  later_publication_months: 24
+  patent_term_years: 20

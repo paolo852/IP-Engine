@@ -69,6 +69,8 @@ class ParsedPatent:
     application_date: str | None = None
     priority_date: str | None = None
     ipc_classes: list[str] = field(default_factory=list)
+    family_id: str | None = None
+    cited: list[str] = field(default_factory=list)   # patents cited in search/examination
 
 
 def _document_id(parent: ET.Element, id_type: str) -> ET.Element | None:
@@ -97,7 +99,7 @@ def _pick_abstract(doc: ET.Element) -> str | None:
         if (ab.get("lang") or "").lower() == "en":
             chosen = ab
             break
-    chosen = chosen or abstracts[0]
+    chosen = abstracts[0] if chosen is None else chosen
     parts = [t for p in _direct(chosen, "p") if (t := _text(p))]
     return " ".join(parts) if parts else _text(chosen)
 
@@ -145,11 +147,15 @@ def _parse_document(doc: ET.Element) -> ParsedPatent:
 
         prio = _find(biblio, "priority-claims")
         if prio is not None:
-            first_claim = _find(prio, "priority-claim")
-            if first_claim is not None:
-                prio_docdb = _document_id(first_claim, "docdb")
-                if prio_docdb is not None:
-                    prio_date = _iso_date(_text(_find(prio_docdb, "date")))
+            # the earliest one: several priorities are common and not always in date order
+            dates = []
+            for claim in _direct(prio, "priority-claim"):
+                for id_type in ("docdb", "epodoc"):
+                    prio_id = _document_id(claim, id_type)
+                    if prio_id is not None and (d := _iso_date(_text(_find(prio_id, "date")))):
+                        dates.append(d)
+                        break
+            prio_date = min(dates, default=None)
 
     parties = _find(biblio, "parties") if biblio is not None else None
     ipc = [
@@ -175,7 +181,39 @@ def _parse_document(doc: ET.Element) -> ParsedPatent:
         application_date=app_date,
         priority_date=prio_date,
         ipc_classes=ipc,
+        family_id=doc.get("family-id"),
+        cited=_cited(biblio),
     )
+
+
+def _docdb_number(parent: ET.Element) -> tuple[str, str, str, str | None] | None:
+    """(country, number, kind, date) of the docdb document-id under ``parent``."""
+    d = _document_id(parent, "docdb")
+    if d is None:
+        return None
+    c, n = _text(_find(d, "country")), _text(_find(d, "doc-number"))
+    return (c, n, _text(_find(d, "kind")) or "", _iso_date(_text(_find(d, "date")))) if c and n else None
+
+
+def _cited(biblio: ET.Element | None) -> list[str]:
+    refs = _find(biblio, "references-cited") if biblio is not None else None
+    out: list[str] = []
+    for patcit in _findall(refs, "patcit") if refs is not None else []:
+        n = _docdb_number(patcit)
+        if n and (num := f"{n[0]}{n[1]}{n[2]}") not in out:
+            out.append(num)
+    return out
+
+
+def parse_family(payload: bytes | str) -> list[dict]:
+    """Publications of an INPADOC family: [{number, country, kind, published}]."""
+    out: dict[str, dict] = {}
+    for member in _findall(ET.fromstring(payload), "family-member"):
+        for pub in _direct(member, "publication-reference"):
+            if n := _docdb_number(pub):
+                num = f"{n[0]}{n[1]}{n[2]}"
+                out[num] = {"number": num, "country": n[0], "kind": n[2], "published": n[3]}
+    return sorted(out.values(), key=lambda m: (m["country"], m["published"] or "", m["number"]))
 
 
 def parse_biblio(payload: bytes | str) -> list[ParsedPatent]:

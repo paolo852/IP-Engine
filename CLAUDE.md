@@ -390,8 +390,18 @@ Production track (reliability plan, "before any real data"):
   = the next question. Targeted reopening on a new version / country / right; decision by the committee keeps what was open.
   Engine proposal of a comparison in two passes (second looks for counter-evidence), src/forge/enrichment/claim_compare.py;
   biblio + claims by number from EPO OPS (number only is sent). Never closes an FTO check. Permissions ip_case / ip_review
-  (role ip_counsel) / decide; confidential cases. Tables 0031. Not yet: automatic prior-art/FTO search, register status feeds,
+  (role ip_counsel) / decide; confidential cases. Tables 0031. Not yet: register status feeds,
   original files with page coordinates + OCR, separate Day One / fund spaces, comparison of review times, portfolio value.
+- **T40** EPO search inside the IP check. Done: src/forge/epo_search.py + config/ipcase.yaml `epo_search`, page
+  /ip-check/{id}/epo-search; a person writes concepts (synonyms per line, optional classes; the Engine can suggest them),
+  sees the exact queries, confirms they reveal nothing confidential, only then they are sent; queries = every concept, then
+  one missing (prior art stops 24 months after the relevant date), plus documents cited in / citing our own patent;
+  results by family, ordered by a stated reason (cited > all concepts > one missing), prior art sorted by the T39 date rules;
+  each family waits for a person: add (claims + family publications read from EPO) or exclude with a reason (kept for the same
+  version, shown again for a new one); known documents not found = the check on the query; failed queries and unread results
+  are recorded; an Engine search never closes FTO (titles and abstracts only) and its concepts wait for the IP counsel;
+  family publications say which register to check, never a legal status. Tables 0032. Not tried live yet (no EPO access from
+  the development sandbox). Not yet: articles and theses, full-text / semantic search, national registers.
 ---
 ## 9. Test fixtures
 Public patent **US10041971B2** (diamond NV-centre scanning sensor) is the standard

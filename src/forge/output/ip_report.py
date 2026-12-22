@@ -93,6 +93,15 @@ def to_markdown(case: IpCase, cfg: dict, *, today: date | None = None) -> str:
         out += _table(["Date", "Purpose", "Source", "Query", "Countries", "Results", "Excluded", "Not available"],
                       [[x.run_on, ip.PURPOSES[x.purpose], x.source, x.query, ", ".join(x.countries or []), x.results,
                         x.exclusions, x.unavailable] for x in case.searches])
+        for x in [x for x in case.searches if x.auto]:
+            out += [f"### Queries sent to the EPO on {x.run_on}", "", "Titles and abstracts only. "
+                    + (f"Concepts reviewed by {_c(x.reviewed_by)}." if x.reviewed_by else "Concepts not reviewed by a specialist."), ""]
+            out += _table(["Query", "Found", "Read", "Problem"], [[q["cql"], q["total"], q["read"], q["error"]]
+                                                                  for q in x.detail.get("queries", [])])
+            found = [c for c in case.candidates if c.search_id == x.id]
+            out += _table(["Document", "Title", "Why proposed", "Outcome"],
+                          [[c.number, c.title, c.why, {"proposed": "not looked at yet", "added": "compared"}.get(
+                              c.status, f"excluded: {c.reason} ({c.decided_by})")] for c in found])
     if case.variants:
         out += ["## Design-around variants", ""]
         out += _table(["Variant", "Keeps the benefit", "Months", "Cost", "Performance loss %", "Basis"],
