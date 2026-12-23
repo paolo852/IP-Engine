@@ -61,13 +61,23 @@
       <label>Next action <span class="hint">unless excluded</span><input type="text" name="next_action" value="{{ r.next_action or '' }}" maxlength="300"></label>
       <label>Result type, in your view<select name="person_type" {{ 'required' if r.audit_batch }}><option value="">{{ 'Choose…' if r.audit_batch else '—' }}</option>{% for k, t in cfg.result_types.items() %}<option value="{{ k }}" {{ 'selected' if k == r.person_type }}>{{ t.label }}</option>{% endfor %}<option value="none" {{ 'selected' if r.person_type == 'none' }}>No identifiable type</option></select></label>
       <label>Clinical level, in your view<select name="person_level" {{ 'required' if r.audit_batch }}><option value="">{{ 'Choose…' if r.audit_batch else '—' }}</option>{% for k, l in cfg.clinical_levels.items() %}<option value="{{ k }}" {{ 'selected' if k == r.person_level }}>C{{ k }} · {{ l }}</option>{% endfor %}</select></label>
-      <label>Other source <span class="hint">e.g. its page on the Horizon Results Platform</span><input type="url" name="link" value="{{ r.link or '' }}" placeholder="https://"></label>
+      <label>Other source <span class="hint">e.g. the project website</span><input type="url" name="link" value="{{ r.link or '' }}" placeholder="https://"></label>
       <label>Note <span class="hint">no names of people</span><textarea name="note" rows="2">{{ r.note or '' }}</textarea></label>
       <div class="actions"><button type="submit">Save</button></div>
     </form>
     {% if r.asset_id %}<p style="margin-top:12px"><a href="/asset/{{ r.asset_id }}">Open the asset</a></p>{% elif r.triage == 'keep' %}<form method="post" action="/screening/{{ r.project_id }}/promote" style="margin-top:12px"><button type="submit" class="secondary">Open as an asset</button></form>{% endif %}
     {% endif %}
     {% if r.history %}<details class="sg"><summary>History</summary><ul>{% for h in r.history | reverse %}<li class="src">{{ h.at[:10] }} · {{ h.by }}: {{ h.what }}</li>{% endfor %}</ul></details>{% endif %}
+  </div>
+  <div class="card form" id="platforms">
+    <h2>On the EU result platforms</h2>
+    {% for e in r.listings %}<div style="margin-bottom:10px">{% if e.url %}<a href="{{ e.url }}" rel="noopener noreferrer" target="_blank">{{ cfg.platforms[e.platform].label }}{% if e.id %}, result {{ e.id }}{% endif %}</a>{% else %}{{ cfg.platforms[e.platform].label }}{% endif %}
+      <div class="src">{% if e.by %}added by {{ e.by }}, {{ e.added }}{% elif e.published %}published {{ e.published }}{% endif %}{% if e.radar %} · analysed by the Commission's Innovation Radar{% if e.radar.level %}: {{ e.radar.level | lower }}{% endif %}{% if e.radar.date %} ({{ e.radar.date }}){% endif %}{% endif %}</div>
+      {% if e.by and can_edit %}<form method="post" action="/screening/{{ r.project_id }}/unpage"><input type="hidden" name="url" value="{{ e.url }}"><button type="submit" class="secondary">Remove</button></form>{% endif %}</div>{% endfor %}
+    {% if r.listings %}<p class="src">Read the offer on the page itself: its text belongs to the project's partners, so it is not copied here.</p>
+    {% elif r.listings_checked_at %}<p>No page found on {{ r.listings_checked_at.strftime('%-d %b %Y') }}. Many projects never publish one.</p>
+    {% else %}<p>Not checked yet.</p>{% endif %}
+    {% if can_edit and not r.synthetic %}<details class="sg"><summary>Add a page you found</summary><p class="src">Useful for <a href="https://innovation-radar.ec.europa.eu/" rel="noopener noreferrer" target="_blank">Innovation Radar</a>, which the Engine cannot read.</p><form method="post" action="/screening/{{ r.project_id }}/page"><label>Address of the page<input type="url" name="url" required placeholder="https://innovation-radar.ec.europa.eu/…"></label><div class="actions"><button type="submit">Add</button></div></form></details>{% endif %}
   </div>
   <div class="card">
     <h2>The project</h2>

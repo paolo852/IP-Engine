@@ -665,6 +665,7 @@ def cmd_public_funding(args, session) -> int:
 def cmd_screening(args, session: Session) -> int:
     """T41: load the CORDIS exports, read public summaries, export the Result Cards."""
     from . import screening as sc
+    from . import screening_listings as sl
     from .connectors.http import UrllibTransport
     from .db.models import ScreeningRecord as R
 
@@ -683,6 +684,17 @@ def cmd_screening(args, session: Session) -> int:
             q = sc.query(cfg, view=args.view).where(R.summary.is_(None), R.synthetic.is_(False)).order_by(R.project_id)
             out = sc.read_many(session, list(session.scalars(q.limit(args.limit))), cfg, UrllibTransport(), by=by)
             print(f"{out['read']} summaries read, {out['none']} without one")
+        elif args.action == "platforms":
+            if args.csv:
+                with open(args.csv, encoding="utf-8-sig") as fh:
+                    got = sl.import_links(session, fh.read(), cfg, by=by)
+            elif args.max_age_days and sl.is_fresh(session, args.max_age_days):
+                print("EU platforms already checked")
+                return 0
+            else:
+                got = sl.update_listings(session, cfg, UrllibTransport())
+            session.commit()
+            print(", ".join(f"{k.replace('_', ' ')}: {v}" for k, v in got.items()))
         elif args.action == "audit":
             print(f"{sc.draw_audit(session, cfg)} projects drawn")
             session.commit()
@@ -1102,13 +1114,16 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("screening", help="bulk screening of EU health project results from CORDIS (T41)")
     sub_sc = p.add_subparsers(dest="action", required=True)
-    views = ["candidates", "outputs", "keep", "audit", "all"]
+    views = ["candidates", "outputs", "listed", "keep", "audit", "all"]
     a = sub_sc.add_parser("load", help="download the official exports (or --folder with the same files)")
     a.add_argument("--folder")
     a.add_argument("--if-empty", action="store_true", help="do nothing when a load is already recorded")
     a = sub_sc.add_parser("read", help="read the public summaries from CORDIS, one page at a time")
     a.add_argument("--view", choices=views, default="audit")
     a.add_argument("--limit", type=int, default=50)
+    a = sub_sc.add_parser("platforms", help="find the projects' pages on the Horizon Results Platform and EU Innovation Platform")
+    a.add_argument("--csv", help="instead, add links from a file with the columns project_id and url (e.g. Innovation Radar)")
+    a.add_argument("--max-age-days", type=int, default=0, help="do nothing when checked more recently than this")
     sub_sc.add_parser("audit", help="draw the random audit sample")
     a = sub_sc.add_parser("export", help="write the Result Cards to a CSV file")
     a.add_argument("out")

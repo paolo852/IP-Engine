@@ -23,7 +23,8 @@ fi
 # written atomically (.part then rename) and the app picks it up on the next request
 # that needs it (the index is keyed on the file's mtime); until then S1 public funding
 # and CORDIS company discovery simply have no corpus, as when the variable is off.
-#   FORGE_SCREENING=1 -> load the EU health projects for the screening (T41), once per database.
+#   FORGE_SCREENING=1 -> load the EU health projects for the screening (T41), once per database,
+#     and look up their pages on the EU result platforms (T42), at most once a week.
 # Both jobs run one after the other, never together: a small host has little memory.
 (
   if [ "${FORGE_PUBLIC_FUNDING}" = "1" ] && [ ! -f data/cordis_projects.jsonl.gz ]; then
@@ -37,6 +38,8 @@ fi
     FORGE_ROLE=admin nice -n 10 forge screening load --if-empty \
       && echo "[entrypoint] screening ready" \
       || echo "[entrypoint] screening load failed (continuing without it)"
+    FORGE_ROLE=admin nice -n 10 forge screening platforms --max-age-days 7 \
+      || echo "[entrypoint] EU result platforms not reachable (continuing without them)"
   fi
 ) &
 

@@ -1802,6 +1802,9 @@ class ScreeningRecord(Base):
     clinical_level: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     synthetic: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     loaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    # pages on the EU's result platforms (T42): links, dates and the Commission's mark, never the partners' texts
+    listings: Mapped[list] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
+    listings_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # a person's triage
     triage: Mapped[str | None] = mapped_column(String(16), nullable=True)
     reason: Mapped[str | None] = mapped_column(String(32), nullable=True)

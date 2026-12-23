@@ -46,11 +46,12 @@
   <button type="submit">Filter</button>
 </form>
 <p class="src">{{ '{:,}'.format(total) }} project{{ '' if total == 1 else 's' }} · <a href="/screening.csv?{{ qs }}">Download as CSV</a>{% if load %} · CORDIS open data, loaded {{ load.at.strftime('%-d %b %Y') }}{% endif %}</p>
+{% if load %}<div class="src" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:12px">{% if platforms_at %}EU result platforms checked {{ platforms_at.strftime('%-d %b %Y') }}{% else %}EU result platforms not checked yet{% endif %}{% if can_edit %}<form method="post" action="/screening/platforms"><button type="submit" class="secondary" data-busy="Reading the platforms…">Check now</button></form>{% endif %}</div>{% endif %}
 {% if rows %}
 <div class="scroll"><table>
   <thead><tr><th>Project</th><th>Result type</th><th>{{ term('clinical_level', 'Clinical') }}</th><th>Outputs</th><th>Route</th><th>Ended</th><th>Triage</th></tr></thead>
   <tbody>{% for r in rows %}
-  <tr><td style="min-width:260px"><a class="asset" href="/screening/{{ r.project_id }}">{{ r.acronym or r.project_id }}</a>{% if r.synthetic %} <span class="flag todo">synthetic</span>{% endif %}<div class="src">{{ r.title }}</div>{% if r.set_aside %}<div class="src">Set aside: {{ r.set_aside | join('; ') }}</div>{% endif %}</td>
+  <tr><td style="min-width:260px"><a class="asset" href="/screening/{{ r.project_id }}">{{ r.acronym or r.project_id }}</a>{% if r.synthetic %} <span class="flag todo">synthetic</span>{% endif %}{% for k in r.listings | map(attribute='platform') | unique %} <span class="flag todo">{{ cfg.platforms[k].label }}</span>{% endfor %}<div class="src">{{ r.title }}</div>{% if r.set_aside %}<div class="src">Set aside: {{ r.set_aside | join('; ') }}</div>{% endif %}</td>
     <td>{% if r.person_type %}{{ cfg.result_types[r.person_type].label if r.person_type != 'none' else 'Not identified' }}<div class="src">confirmed by a person</div>{% elif r.result_type %}{{ cfg.result_types[r.result_type].label }}<div class="src">{{ r.card.types[0].confidence }} confidence</div>{% else %}<span class="src">not identified</span>{% endif %}</td>
     <td>C{{ r.person_level if r.person_level is not none else r.clinical_level }}</td>
     <td class="score">{{ r.card.outputs }}</td>

@@ -412,8 +412,15 @@ Production track (reliability plan, "before any real data"):
   with a reason, never deleted; date order, not a ranking; no owner, eligibility, TRL, regulatory class, people or contacts;
   triage by a person (keep / exclude + coded reason / more information, route, next action), kept → asset (owner left empty);
   random audit sample with fixed seed: share worth keeping + Engine agreement (Wilson) against the proposal seen at the review;
-  a reload never touches what people wrote. Permission `screening`. Tables 0033. Not yet: Horizon Results Platform and
-  Innovation Radar (no export or reuse terms confirmed), challenge matching, readiness classes, Opportunity Note, regional view.
+  a reload never touches what people wrote. Permission `screening`. Tables 0033. Not yet: challenge matching, readiness classes, Opportunity Note, regional view.
+- **T42** EU result platforms in the screening. Done: src/forge/screening_listings.py + config/screening.yaml `platforms` / `listings`;
+  the Funding & Tenders Portal's public search API (index SEDIA_HORIZON, the public key both sites use, not in the API's documentation)
+  gives the pages on the Horizon Results Platform and on the EU Innovation Platform (market results moved there in June 2026), matched by
+  project number; stored: page number, link, dates, the Commission's Innovation Radar mark ('noShow' respected); partners' texts, needs and
+  account names are neither asked for nor stored (reuse needs the partners' agreement); all-or-nothing read; a page is a lead: adds a question,
+  never changes type, clinical level or route; Innovation Radar's site refuses automated reading → never fetched, people add links on the card
+  or by CSV (address checked against the three platforms, only project_id and url read), kept across reloads; view / funnel / CSV columns;
+  `forge screening platforms [--csv F] [--max-age-days N]`, "Check now", weekly at start-up with FORGE_SCREENING=1. Migration 0034.
 ---
 ## 9. Test fixtures
 Public patent **US10041971B2** (diamond NV-centre scanning sensor) is the standard

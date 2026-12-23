@@ -55,8 +55,31 @@ Reviewers give their own result type and clinical level for each sampled project
 keeping and how often the Engine agreed, each with its margin of error. Reviewers see the Engine's proposal, so
 agreement can be slightly too high.
 
+## The EU result platforms
+Some projects publish their results on the Commission's own showcases. The Engine looks for those pages by project
+number: "Check now" on the page, or `forge screening platforms`. On a hosted demo it runs after the load, at most once a week.
+
+| Platform | How it is connected |
+|---|---|
+| Horizon Results Platform | Read through the Funding & Tenders Portal's public search API |
+| EU Innovation Platform | Same API. Since June 2026 it holds the results meant for the market, which used to be on the Horizon Results Platform |
+| Innovation Radar | Not read: the site refuses automated access. The Commission's Radar mark arrives with some pages above; people add other links |
+
+Checked on 23 December 2026: 1,918 published results, 45 health projects with at least one page, 37 of them among the
+1,039 to screen. Four of the 37 carry the Innovation Radar mark. The check took 29 seconds.
+
+- **Only links, dates and the Radar mark are stored.** The platforms' terms say that what partners write (title,
+  description, type, needs) can be reused only with their agreement. The Engine does not ask the API for those texts.
+  Open the page to read the offer.
+- **A page is a lead, not proof.** It adds a question to the card; it never changes the result type or the clinical level.
+- **No page means little.** Few projects publish one, and results moved in June 2026 stay hidden until their owner republishes them.
+- **Adding Innovation Radar links.** One at a time on the card ("Add a page you found"), or many with
+  `forge screening platforms --csv file.csv` (columns `project_id` and `url`). One bad line stops the whole file. Links
+  added by people survive every reload.
+- **What could break it.** The API is documented for external systems, but the index that holds these pages
+  (`SEDIA_HORIZON`, the public key both sites use in the browser) is not in that documentation, so it may change without
+  notice. If a read fails or is incomplete, nothing is changed.
+
 ## Not connected
-- **Horizon Results Platform and Innovation Radar**: no public export or reuse terms confirmed. Paste a project's link
-  in "Other source" on its card.
 - Not yet: matching with published challenges, readiness classes, Opportunity Notes, regional breakdown (the region code
   of each partner is stored).

@@ -277,7 +277,10 @@ def suggest_route(rec: ScreeningRecord, card: dict) -> dict:
     """A fixed rule. The challenge route is never proposed: no challenge has been entered yet."""
     level = card["clinical"]["level"]
     if not card["types"] or not (card["outputs"] or rec.summary):
-        return {"key": "clarify_result", "why": "CORDIS shows a plan, but no delivered output we could recognise"}
+        why = "CORDIS shows a plan, but no delivered output we could recognise"
+        if rec.listings:
+            why += "; the project has a page on an EU platform, which should name the result"
+        return {"key": "clarify_result", "why": why}
     if any(e["key"] in ("patent", "licence", "startup") for e in card["exploitation"]):
         return {"key": "ip_clarification", "why": "a patent, licence or spin-off is mentioned: find out who can grant the rights"}
     if level >= 2:
@@ -288,6 +291,8 @@ def suggest_route(rec: ScreeningRecord, card: dict) -> dict:
 
 def open_questions(rec: ScreeningRecord, card: dict, cfg: dict) -> list[str]:
     out = []
+    if rec.listings:
+        out.append("What does the project's own page say it offers, and what is it looking for? Open it below.")
     if not rec.summary:
         out.append("What was achieved? The plan is not the result: read the project's public summary.")
     out.append("Which partner owns the result and can license it? CORDIS does not say.")
@@ -618,6 +623,8 @@ def query(cfg: dict, *, q: str = "", view: str = "candidates", programme: str = 
                 s = s.where(R.triage.is_(None))
             elif view == "outputs":
                 s = s.where(R.card["outputs"].as_integer() > 0)
+            elif view == "listed":
+                s = s.where(func.jsonb_array_length(R.listings) > 0)
     for word in q.split()[:8]:
         like = "%" + word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         s = s.where(or_(R.title.ilike(like), R.acronym.ilike(like), R.objective.ilike(like), R.summary.ilike(like),
@@ -651,6 +658,7 @@ def funnel(session: Session, cfg: dict) -> list[tuple[str, int, str]]:
     out += [("Health", count(session, query(cfg, view="all")), "all"),
             ("To screen", count(session, query(cfg)), "candidates"),
             ("With a delivered output", count(session, query(cfg, view="outputs")), "outputs"),
+            ("On an EU platform", count(session, query(cfg, view="listed")), "listed"),
             ("Kept", count(session, query(cfg, view="keep")), "keep"),
             ("Opened as assets", session.scalar(select(func.count()).select_from(ScreeningRecord)
                                                 .where(ScreeningRecord.asset_id.is_not(None))) or 0, "")]
@@ -693,7 +701,7 @@ def audit_report(session: Session, cfg: dict) -> dict:
 COLUMNS = ("project", "acronym", "title", "programme", "topic", "scheme", "end_date", "public_research_partners", "hospitals",
            "countries", "engine_result_type", "engine_clinical_level", "confidence_type", "delivered_outputs", "flags",
            "exploitation_signals", "suggested_route", "set_aside", "triage", "reason", "result_type", "clinical_level", "route",
-           "next_action", "note", "link", "reviewed_by", "cordis_url")
+           "next_action", "note", "link", "reviewed_by", "cordis_url", "eu_platform_pages", "innovation_radar")
 
 
 def to_csv(records, cfg: dict) -> str:
@@ -719,7 +727,8 @@ def to_csv(records, cfg: dict) -> str:
             cfg["exclusion_reasons"].get(r.reason, ""),
             "No identifiable type" if r.person_type == NONE else types[r.person_type]["label"] if r.person_type else "",
             "" if r.person_level is None else f"C{r.person_level}", cfg["routes"].get(r.route, ""), r.next_action, r.note,
-            r.link, r.reviewed_by, r.url)])
+            r.link, r.reviewed_by, r.url, " ".join(e["url"] for e in r.listings if e["url"]),
+            "yes" if any(e["platform"] == "radar" or e.get("radar") for e in r.listings) else "")])
     return buf.getvalue()
 
 

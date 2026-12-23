@@ -963,6 +963,9 @@ def _seed_screening(session: Session) -> None:
     for pid, *_rest, summary in _DEMO_SCREENING:
         rec = session.query(ScreeningRecord).filter_by(project_id=pid).one()
         rec.url = ""  # no CORDIS page exists for an invented project
+        if pid == "SYN-0001":
+            rec.listings = [{"platform": "euip", "id": "", "url": "", "published": (date.today() - timedelta(days=60)).isoformat(),
+                             "radar": {"level": "Exploring", "date": ""}}]
         if summary:
             rec.summary, rec.summary_read_at = summary, datetime.now(timezone.utc)
         sc.refresh(rec, cfg)

@@ -130,3 +130,27 @@ page_size: 50
 
 # The public summary each project publishes on its CORDIS page: read one page at a time, on request.
 summary: {url: "https://cordis.europa.eu/project/id/{id}/reporting", pause_seconds: 1.5, max_chars: 20000}
+
+# T42 — the EU's own showcases of results. `page` = address of one result, `host` + `path` = how a pasted link is recognised.
+platforms:
+  hrp:
+    label: Horizon Results Platform
+    page: "https://ec.europa.eu/info/funding-tenders/opportunities/portal/screen/opportunities/horizon-results-platform/{id}"
+    host: ec.europa.eu
+    path: /info/funding-tenders/opportunities/portal/screen/opportunities/horizon-results-platform/
+  euip:
+    label: EU Innovation Platform
+    page: "https://euip.sbo.services.ec.europa.eu/innovations/detail/{id}"
+    host: euip.sbo.services.ec.europa.eu
+    path: /innovations/detail/
+  radar: {label: Innovation Radar, host: innovation-radar.ec.europa.eu, path: /}   # refuses automated reading: people only
+
+# One public search API serves the first two. `index` is the public key both sites use in the browser, not a secret.
+listings:
+  api: https://api.tech.ec.europa.eu/search-api/prod/rest/search
+  index: SEDIA_HORIZON
+  type: "9"                            # results and innovations
+  page_size: 100
+  max_results: 20000
+  pause_seconds: 0.5
+  radar_levels: {"1": Exploring, "2": Market ready}   # the Commission's own labels; 0 = not applicable
