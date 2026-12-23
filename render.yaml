@@ -33,6 +33,9 @@ services:
       # Load the finished EU health projects (CORDIS, CC BY) into "EU results", once per database.
       - key: FORGE_SCREENING
         value: "1"
+      # Then read the projects' public summaries on CORDIS (hours, in the background; resumes after a restart).
+      - key: FORGE_SCREENING_READ
+        value: "1"
       # Role the public UI acts as. 'admin' lets visitors record decisions/outcomes
       # (fine for a synthetic demo); set 'viewer' for a read-only public link.
       - key: FORGE_ROLE

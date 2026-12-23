@@ -80,6 +80,10 @@ Checked on 23 December 2026: 1,918 published results, 45 health projects with at
   (`SEDIA_HORIZON`, the public key both sites use in the browser) is not in that documentation, so it may change without
   notice. If a read fails or is incomplete, nothing is changed.
 
+## All the other fields
+Since T43 the load also brings the finished projects of every other part of the two programmes. They do not appear in this
+list: they feed the results map (`docs/results-map.md`).
+
 ## Not connected
 - Not yet: matching with published challenges, readiness classes, Opportunity Notes, regional breakdown (the region code
   of each partner is stored).

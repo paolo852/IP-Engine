@@ -8,9 +8,10 @@
   .ev { list-style:none; margin:6px 0 10px; padding:0; } .ev li { padding:6px 0 6px 12px; border-left:3px solid var(--line); margin-bottom:8px; font-size:13.5px; overflow-wrap:anywhere; }
   .sg { margin:6px 0; } .sg > summary { cursor:pointer; font-size:14px; }
   .card { min-width:0; } .card li, .card p { overflow-wrap:anywhere; } .big { font-size:17px; font-weight:600; margin:0 0 4px; }
+  .rs { padding:10px 0; border-top:1px solid var(--line); font-size:14px; overflow-wrap:anywhere; } .rs.here { background:#f8fafc; box-shadow:inset 3px 0 0 var(--ink); padding-left:12px; }
   .form label { display:block; margin-top:10px; } .form select, .form input[type=text], .form input[type=url], .form textarea { width:100%; font-weight:400; margin-top:3px; }
 </style>
-<p class="back"><a href="/screening">&larr; EU results</a></p>
+<p class="back"><a href="/screening">&larr; Health screening</a> · <a href="/results">Results map</a></p>
 <h2 class="page">{{ r.acronym }}</h2>
 <p class="lead">{{ r.title }}</p>
 {% if error %}<p class="flash bad" role="alert">{{ error }}</p>{% endif %}
@@ -18,6 +19,30 @@
 {% if r.synthetic %}<p class="banner">Invented example, not a real project.</p>{% endif %}
 {% if r.set_aside %}<p class="banner">Set aside by the rules: {{ r.set_aside | join('; ') }}. You can still review it.</p>{% endif %}
 <div class="cols"><div class="main-col">
+  <div class="card" id="results">
+    <h2>Results found</h2>
+    {% set found = r.results | selectattr('current') | list %}
+    {% if not found %}<p>None recognised yet. {% if not r.summary %}Reading the public summary may bring some.{% else %}Add one below if you know it.{% endif %}</p>{% endif %}
+    {% for x in r.results if x.current or x.verdict or x.sample %}
+    <div id="r-{{ x.key }}" class="rs {{ 'here' if x.key == focus }}">
+      <p style="margin:0 0 4px">{% if x.name %}<b>{{ x.name }}</b><br>{% endif %}{{ x.quote }}</p>
+      <div class="src">{{ m.kinds[x.kind].label }} · {% if x.url %}<a href="{{ x.url }}" rel="noopener noreferrer" target="_blank">{{ rm.SOURCES[x.source] | lower }}</a>{% else %}{{ rm.SOURCES[x.source] | lower }}{% endif %}{% for y in x.maturity %} · {{ m.maturity[y.key].label | lower }}{% endfor %}{% if x.also %} · {{ x.also | length }} other version{{ 's' if x.also | length > 1 }}{% endif %}{% if not x.current %} · no longer in the project's texts{% endif %}{% if x.sample %} · in the check sample{% endif %}</div>
+      {% if x.verdict %}<p style="margin:6px 0 0"><span class="pill {{ 'sprint' if x.verdict == 'real' else 'watch' }}">{{ m.verdicts[x.verdict] }}</span>{% if x.reason %} {{ m.reasons[x.reason] }}{% endif %} <span class="src">{{ x.reviewed_by }}, {{ x.reviewed_at.strftime('%-d %b %Y') }}</span></p>{% endif %}
+      {% if can_edit %}<details class="sg" {{ 'open' if x.key == focus }}><summary>{{ 'Change the answer' if x.verdict else 'Is it a usable result?' }}</summary>
+      <form method="post" action="/results/{{ r.project_id }}/{{ x.key }}/review" class="form">
+        <label>Answer<select name="verdict" required><option value="">Choose…</option>{% for k, l in m.verdicts.items() %}<option value="{{ k }}" {{ 'selected' if k == x.verdict }}>{{ l }}</option>{% endfor %}</select></label>
+        <label>If not, why<select name="reason"><option value="">—</option>{% for k, l in m.reasons.items() %}<option value="{{ k }}" {{ 'selected' if k == x.reason }}>{{ l }}</option>{% endfor %}</select></label>
+        <label>A clearer name <span class="hint">optional</span><input type="text" name="name" value="{{ x.name or '' }}" maxlength="300"></label>
+        <div class="actions"><button type="submit">Save</button></div></form></details>{% endif %}
+    </div>{% endfor %}
+    {% if c.trl %}<p class="src">The project {{ 'planned to reach' if c.trl.planned else 'says' }} TRL {{ c.trl.level }}: “{{ c.trl.quote }}”</p>{% endif %}
+    {% if c.health and c.health.key == 'possible' %}<details class="sg"><summary>Why a health use is possible</summary>{% if c.health.field %}<p class="src">CORDIS files the project under a medical field of science.</p>{% endif %}{{ ev(c.health.evidence) }}</details>{% endif %}
+    {% if can_edit %}<details class="sg"><summary>Add a result</summary><form method="post" action="/results/{{ r.project_id }}/add" class="form">
+      <label>What it is<input type="text" name="name" required maxlength="600"></label>
+      <label>Kind<select name="kind" required><option value="">Choose…</option>{% for k, x in m.kinds.items() %}<option value="{{ k }}">{{ x.label }}</option>{% endfor %}</select></label>
+      <label>Page that describes it<input type="url" name="url" required placeholder="https://"></label>
+      <div class="actions"><button type="submit">Add</button></div></form></details>{% endif %}
+  </div>
   <div class="card">
     <h2>What the result may be</h2>
     {% if c.types %}<p class="big">{{ cfg.result_types[c.types[0].key].label }} {{ conf(c.types[0].confidence) }}</p>{{ ev(c.types[0].evidence) }}

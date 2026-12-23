@@ -33,7 +33,7 @@ from pathlib import Path
 
 import yaml
 from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from .db.models import Asset, AssetType, Licence, ScreeningLoad, ScreeningRecord, Source
 
@@ -55,6 +55,9 @@ def load_screening_config(path: str = "config/screening.yaml") -> dict:
             raise ScreeningError(f"{path}: '{key}' is missing")
     if not 0 <= int(cfg.get("engine_max_level", 4)) < max(cfg["clinical_levels"]):
         raise ScreeningError(f"{path}: engine_max_level must stay below the top level, which only a person records")
+    from .results_map import load_map_config
+
+    cfg["map"] = load_map_config(str(Path(path).with_name("results_map.yaml")))
     return cfg
 
 
@@ -198,26 +201,34 @@ def is_hospital(name: str, cfg: dict) -> bool:
     return bool(_hospital_pattern(tuple(cfg["hospital_words"])).search(_plain(name)))
 
 
+def pick_one(d: dict, cfg: dict) -> dict | None:
+    """One deliverable: a usable output, a mention of a clinical, rights or data signal, or nothing."""
+    o = cfg["outputs"]
+    noise, usable = _pattern(tuple(o["noise"])), _pattern(tuple(o["words"]))
+    signal = _pattern(tuple(cfg["clinical_words"][3] + cfg["clinical_words"][4] + cfg["exploitation_words"]["patent"]["words"]))
+    text = _clean(d["title"])
+    head = text[:200]  # some H2020 descriptions run for pages: the first words say what it is
+    if not text:
+        return None
+    item = {"title": _clean(text, 600), "type": d["type"], "url": d["url"]}
+    if not noise.search(head) and (d["type"] in o["types"] or (d["type"] != "Documents, reports" and usable.search(head))):
+        return {**item, "kind": "output"}
+    m = signal.search(text)
+    if m and not re.search(r"(?i)data management plan|ethic", head):
+        return {**item, "title": quote_around(text, m.start(), m.end(), 600), "kind": "mention"}
+    return None
+
+
+def cap_outputs(picked: list[dict], cfg: dict) -> list[dict]:
+    limit = int(cfg["texts"]["max_outputs"])
+    outputs = sorted((i for i in picked if i["kind"] == "output"), key=lambda i: i["type"] not in cfg["outputs"]["types"])
+    return outputs[:limit] + [i for i in picked if i["kind"] == "mention"][:max(5, limit // 2)]
+
+
 def pick_deliverables(items: list[dict], cfg: dict) -> list[dict]:
     """Keep the deliverables that look like a usable output, plus those that carry a clinical,
     rights or data signal. Websites, plans and meeting papers are left out."""
-    o, limit = cfg["outputs"], int(cfg["texts"]["max_outputs"])
-    noise, usable = _pattern(tuple(o["noise"])), _pattern(tuple(o["words"]))
-    signal = _pattern(tuple(cfg["clinical_words"][3] + cfg["clinical_words"][4] + cfg["exploitation_words"]["patent"]["words"]))
-    outputs, mentions = [], []
-    for d in items:
-        text = _clean(d["title"])
-        head = text[:200]  # some H2020 descriptions run for pages: the first words say what it is
-        if not text:
-            continue
-        item = {"title": _clean(text, 600), "type": d["type"], "url": d["url"]}
-        if not noise.search(head) and (d["type"] in o["types"] or (d["type"] != "Documents, reports" and usable.search(head))):
-            outputs.append({**item, "kind": "output"})
-        elif signal.search(text) and not re.search(r"(?i)data management plan|ethic", head):
-            m = signal.search(text)
-            mentions.append({**item, "title": quote_around(text, m.start(), m.end(), 600), "kind": "mention"})
-    outputs.sort(key=lambda i: i["type"] not in o["types"])
-    return outputs[:limit] + mentions[:max(5, limit // 2)]
+    return cap_outputs([p for d in items if (p := pick_one(d, cfg))], cfg)
 
 
 def build_card(rec: ScreeningRecord, cfg: dict) -> dict:
@@ -302,15 +313,21 @@ def open_questions(rec: ScreeningRecord, card: dict, cfg: dict) -> list[str]:
     return out
 
 
+def _public_owner(partners: list[dict], cfg: dict) -> bool:
+    return any(p["type"] in cfg["set_aside"]["owner_types"] and p["role"] != "thirdParty" for p in partners)
+
+
+def _finished(end: date | None, cfg: dict, today: date) -> bool:
+    return end is not None and end <= today + timedelta(days=int(cfg["set_aside"].get("finishing_within_days", 0)))
+
+
 def set_aside_reasons(rec: ScreeningRecord, cfg: dict, today: date) -> list[str]:
     rules, out = cfg["set_aside"], []
     if rec.scheme in rules["no_result_schemes"]:
         out.append("coordination, co-funding or feasibility action: no result of its own expected")
-    if rules.get("require_finished"):
-        horizon = today + timedelta(days=int(rules.get("finishing_within_days", 0)))
-        if rec.end_date is None or rec.end_date > horizon:
-            out.append(f"still running (ends {rec.end_date or 'on an unknown date'})")
-    if not any(p["type"] in rules["owner_types"] and p["role"] != "thirdParty" for p in rec.partners):
+    if rules.get("require_finished") and not _finished(rec.end_date, cfg, today):
+        out.append(f"still running (ends {rec.end_date or 'on an unknown date'})")
+    if not _public_owner(rec.partners, cfg):
         out.append("no university, research or public partner")
     return out
 
@@ -323,13 +340,23 @@ class LoadReport:
     updated: int = 0
 
 
-def read_programme(prog: dict, projects_zip: str, deliverables_zip: str | None, cfg: dict) -> tuple[dict[str, dict], dict]:
-    """Compact dicts of the projects in scope for one programme, plus the counts of what was read."""
+def read_programme(prog: dict, projects_zip: str, deliverables_zip: str | None, cfg: dict, *,
+                   today: date | None = None) -> tuple[dict[str, dict], dict]:
+    """Compact dicts of the projects in scope for one programme, plus the counts of what was read.
+
+    Health projects are all kept, with a reason when set aside. Those of the other parts ("cross",
+    T43) are kept only when they pass the same rules: the rest is counted, to stay small."""
+    from .results_map import cluster_of
+
+    rules, today = cfg["set_aside"], today or date.today()
     bad: Counter = Counter()
     in_scope, health = tuple(prog["in_scope"]), tuple(prog["health"])
     parts: dict[str, str] = {}
+    basis_of: dict[str, str] = {}
 
     def note(pid: str, basis: str) -> None:
+        if basis.startswith(in_scope):
+            basis_of.setdefault(pid, basis)
         if basis.startswith(health):
             parts[pid] = "health"
         elif basis.startswith(in_scope):
@@ -351,14 +378,20 @@ def read_programme(prog: dict, projects_zip: str, deliverables_zip: str | None, 
         read += 1
         pid = r["id"]
         note(pid, r.get("legalBasis") or "")
-        if pid not in parts or (parts[pid] != "health" and pid not in medical):
+        if pid not in parts:
             continue
+        scope = parts[pid] if parts[pid] == "health" or pid in medical else "cross"
+        if scope == "cross" and (not cfg.get("all_clusters") or r["fundingScheme"] in rules["no_result_schemes"]
+                                 or not _finished(_iso(r["endDate"]), cfg, today)):
+            continue
+        main = r.get("legalBasis") or ""
         found[pid] = {
-            "project_id": pid, "programme": prog["code"], "scope": parts[pid], "acronym": _clean(r["acronym"])[:128],
+            "project_id": pid, "programme": prog["code"], "scope": scope,
+            "cluster": cluster_of(main if main.startswith(in_scope) else basis_of.get(pid, ""), cfg["map"]), "acronym": _clean(r["acronym"])[:128],
             "title": _clean(r["title"]), "objective": _clean(r["objective"], int(cfg["texts"]["max_objective"])),
             "topic": (r["topics"] or "")[:200], "scheme": (r["fundingScheme"] or "")[:64], "status": (r["status"] or "")[:32],
             "start_date": _iso(r["startDate"]), "end_date": _iso(r["endDate"]), "fields": topics.get(pid, [])[:8],
-            "partners": [], "deliverables": [], "topic_title": ""}
+            "partners": [], "outputs": [], "topic_title": ""}
     scope_count = len(parts)
     for r in rows(projects_zip, "topics.csv", bad=bad):
         if r["projectID"] in found:
@@ -369,16 +402,23 @@ def read_programme(prog: dict, projects_zip: str, deliverables_zip: str | None, 
             name = _clean(r["name"])[:300]
             rec["partners"].append({"name": name, "type": r["activityType"], "role": r["role"], "country": r["country"],
                                     "nuts": r["nutsCode"], "hospital": is_hospital(name, cfg)})
+    tried = sum(x["scope"] == "cross" for x in found.values())
+    for pid in [k for k, x in found.items() if x["scope"] == "cross" and not _public_owner(x["partners"], cfg)]:
+        del found[pid]
     if deliverables_zip:
         for r in rows(deliverables_zip, "projectDeliverables.csv", bad=bad):
             rec = found.get(r["projectID"])
             if rec is not None:
                 url = r["url"] if (r["url"] or "").startswith("https://") else ""
-                rec["deliverables"].append({"title": r["description"], "type": r["deliverableType"], "url": url})
+                kept = pick_one({"title": r["description"], "type": r["deliverableType"], "url": url}, cfg)
+                if kept:
+                    rec["outputs"].append(kept)
     for rec in found.values():
         rec["partners"].sort(key=lambda p: p["role"] != "coordinator")
-        rec["outputs"] = pick_deliverables(rec.pop("deliverables"), cfg)
-    return found, {"projects_read": read, "in_programme": scope_count, "health": len(found),
+        rec["outputs"] = cap_outputs(rec["outputs"], cfg)
+    cross = sum(x["scope"] == "cross" for x in found.values())
+    return found, {"projects_read": read, "in_programme": scope_count, "health": len(found) - cross,
+                   "cross": cross, "cross_no_public_owner": tried - cross,
                    "repaired_rows": bad["repaired"], "unreadable_rows": bad["unreadable"]}
 
 
@@ -389,7 +429,8 @@ def store(session: Session, found: dict[str, dict], cfg: dict, *, today: date | 
     ids = sorted(found)
     for i in range(0, len(ids), 200):
         chunk = ids[i:i + 200]
-        have = {r.project_id: r for r in session.scalars(select(ScreeningRecord).where(ScreeningRecord.project_id.in_(chunk)))}
+        have = {r.project_id: r for r in session.scalars(
+            select(ScreeningRecord).options(selectinload(ScreeningRecord.results)).where(ScreeningRecord.project_id.in_(chunk)))}
         for pid in chunk:
             rec = have.get(pid)
             if rec is None:
@@ -414,6 +455,9 @@ def refresh(rec: ScreeningRecord, cfg: dict) -> None:
     rec.card = build_card(rec, cfg)
     rec.result_type = rec.card["types"][0]["key"] if rec.card["types"] else None
     rec.clinical_level = rec.card["clinical"]["level"]
+    from .results_map import sync
+
+    sync(rec, cfg["map"])
 
 
 def _download(url: str) -> str:
@@ -450,7 +494,8 @@ def load(session: Session, cfg: dict, *, by: str, folder: str | None = None, say
         out.counts[prog["code"]] = counts
         out.added += added
         out.updated += updated
-        say(f"{prog['label']}: {counts['projects_read']} projects read, {counts['health']} in health")
+        say(f"{prog['label']}: {counts['projects_read']} projects read, {counts['health']} in health, "
+            f"{counts['cross']} finished ones from the other parts")
     # the invented demo examples leave as soon as real records arrive
     for rec in session.scalars(select(ScreeningRecord).where(ScreeningRecord.synthetic, ScreeningRecord.asset_id.is_(None))):
         session.delete(rec)
@@ -507,10 +552,12 @@ def read_summary(session: Session, rec: ScreeningRecord, cfg: dict, transport, *
     url = cfg["summary"]["url"].format(id=rec.project_id)
     resp = transport.request("GET", url, timeout=30.0)
     if resp.status == 404:
+        rec.summary_checked_at = datetime.now(timezone.utc)
         raise ScreeningError("this project has no public summary on CORDIS")
     if resp.status != 200:
         raise ScreeningError(f"CORDIS answered {resp.status}: try again later")
     text = parse_report(resp.body.decode("utf-8", errors="replace"))
+    rec.summary_checked_at = datetime.now(timezone.utc)
     if not text:
         raise ScreeningError("CORDIS has no public summary for this project yet")
     rec.summary, rec.summary_url = _clean(text, int(cfg["summary"]["max_chars"])), url
@@ -526,7 +573,7 @@ def read_summary(session: Session, rec: ScreeningRecord, cfg: dict, transport, *
 def read_many(session: Session, records: list[ScreeningRecord], cfg: dict, transport, *, by: str, say=print, sleep=time.sleep) -> dict:
     from .connectors.http import HttpError
 
-    out = {"read": 0, "none": 0}
+    out = {"read": 0, "none": 0, "failed": 0}
     for i, rec in enumerate(records):
         if i:
             sleep(float(cfg["summary"]["pause_seconds"]))
@@ -535,8 +582,32 @@ def read_many(session: Session, records: list[ScreeningRecord], cfg: dict, trans
             out["read"] += 1
         except (ScreeningError, HttpError) as exc:
             out["none"] += 1
+            out["failed"] += rec.summary_checked_at is None or isinstance(exc, HttpError)
             say(f"{rec.acronym}: {exc}")
         session.commit()
+    return out
+
+
+def read_pending(session: Session, cfg: dict, transport, *, by: str, view: str = "candidates", area: str = "", limit: int = 50,
+                 retry_days: int = 90, say=print, sleep=time.sleep) -> dict:
+    """Read the summaries still missing, health first. Safe to stop and start again: a project
+    looked up without success is not asked again for ``retry_days``."""
+    R = ScreeningRecord
+    old = datetime.now(timezone.utc) - timedelta(days=retry_days)
+    q = query(cfg, view=view, area=area).where(R.summary.is_(None), R.synthetic.is_(False),
+                                               or_(R.summary_checked_at.is_(None), R.summary_checked_at < old))
+    ids = list(session.scalars(q.with_only_columns(R.id).order_by(R.scope == "cross", R.project_id).limit(limit)))
+    out = {"read": 0, "none": 0, "pending": len(ids)}
+    for i in range(0, len(ids), 25):
+        got = read_many(session, list(session.scalars(select(R).where(R.id.in_(ids[i:i + 25])))), cfg, transport, by=by, say=say, sleep=sleep)
+        out["read"] += got["read"]
+        out["none"] += got["none"]
+        session.expunge_all()
+        if got["read"] == 0 and got["failed"] >= 10:  # the site is down or refuses: stop asking
+            say("CORDIS does not answer: stopped, run again later")
+            break
+        if i + 25 < len(ids):
+            sleep(float(cfg["summary"]["pause_seconds"]))
     return out
 
 
@@ -606,10 +677,12 @@ def promote(session: Session, rec: ScreeningRecord, *, by: str, gov=None) -> Ass
 
 # -- lists, funnel, audit -----------------------------------------------------
 def query(cfg: dict, *, q: str = "", view: str = "candidates", programme: str = "", result_type: str = "", level: str = "",
-          country: str = "", route: str = ""):
+          country: str = "", route: str = "", area: str = ""):
     """The filtered list. Newest end date first: this is an order of reading, not a ranking."""
     R = ScreeningRecord
     s = select(R)
+    if area != "all":  # the projects of the other clusters live on the results map (T43)
+        s = s.where(R.scope != "cross")
     if view == "aside":
         s = s.where(func.jsonb_array_length(R.set_aside) > 0)
     elif view != "all":

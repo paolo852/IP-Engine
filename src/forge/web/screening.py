@@ -10,6 +10,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy import func, select
 
+from .. import results_map as rm
 from .. import screening as sc
 from .. import screening_listings as sl
 from ..connectors.http import HttpError, UrllibTransport
@@ -120,7 +121,7 @@ def register_screening_routes(app: FastAPI, *, session_factory, principal_fn, go
             session.close()
 
     @app.get("/screening/{pid}", response_class=HTMLResponse)
-    def screening_card(request: Request, pid: str, note: str | None = None, error: str | None = None) -> HTMLResponse:
+    def screening_card(request: Request, pid: str, result: str = "", note: str | None = None, error: str | None = None) -> HTMLResponse:
         principal, cfg = _need("view"), _cfg()
         session = session_factory()
         try:
@@ -130,8 +131,8 @@ def register_screening_routes(app: FastAPI, *, session_factory, principal_fn, go
                 nxt = session.scalars(sc.query(cfg, view="audit").where(ScreeningRecord.triage.is_(None),
                                                                         ScreeningRecord.id != rec.id).limit(1)).first()
             return templates.TemplateResponse(request, "screening_card.html", {
-                "r": rec, "c": rec.card, "cfg": cfg, "sc": sc, "next": nxt, "can_edit": _may(principal), "principal": principal,
-                "mode": gov.mode, "nav": "screening", "note": note, "error": error})
+                "r": rec, "c": rec.card, "cfg": cfg, "sc": sc, "m": cfg["map"], "rm": rm, "focus": result, "next": nxt, "can_edit": _may(principal), "principal": principal,
+                "mode": gov.mode, "nav": "results" if rec.scope == "cross" else "screening", "note": note, "error": error})
         finally:
             session.close()
 

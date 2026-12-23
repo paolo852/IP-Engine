@@ -1,0 +1,73 @@
+# T43 — the Excel template partners fill in with health needs (docs/results-map.md).
+# `key` is stable: the import of filled templates reads it from the hidden row, so titles can change.
+# level: required | wanted | optional. list: name of a list below. No field asks for a person's name.
+version: 1
+rows: 100
+targets: {before_first_call: 60, before_second_call: 100, per_group: 10, confirmed_share: 0.5}
+
+groups:
+  clinical: {label: Clinicians and care teams, confirm: "Clinicians, nurses, care teams", decide: "Department head, hospital management, procurement", examples: "Earlier diagnosis at the point of care; fewer repeat examinations; remote monitoring after discharge"}
+  patients: {label: "Patients, carers and citizens", confirm: "Patients, carers, patient organisations", decide: "Provider, insurer or municipality", examples: "Managing a chronic condition at home; accessible tools for older people; support for carers"}
+  public_health: {label: Public health and prevention, confirm: "Public-health officers, prevention services", decide: "Public-health agency, regional health authority", examples: "Early warning of outbreaks; screening uptake in hard-to-reach groups; environmental exposure"}
+  system: {label: Health-system managers and payers, confirm: "Care managers, CIOs, payer and HTA staff", decide: "Hospital or regional management, payer", examples: "Shorter waiting lists; interoperable data; coping with staff shortages"}
+  industry: {label: Health industry and research, confirm: "R&D, quality and trial leads in companies and CROs", decide: "Company R&D or operations head", examples: "Faster R&D tools; quality control in manufacturing; better trial recruitment"}
+
+lists:
+  grade:
+    documented: "Documented: credible sources describe it"
+    confirmed: "Confirmed: an organisation that has the problem supports it"
+    specific: "Solution-specific: a possible user or buyer commented on a given result"
+  yes_no: {yes: "Yes", no: "No", unknown: "Not known yet"}
+  setting:
+    hospital: Hospital or clinic
+    lab: Clinical or company laboratory
+    care_home: Care home
+    home: Home or community, living lab
+    region: Regional programme or surveillance network
+    data: Data platform
+    industry: Industrial facility or CRO
+    other: Other
+
+fields:
+  - {key: title, title: Need in one line, level: required, width: 38, help: "The problem, not a solution. Say who has it and what goes wrong."}
+  - {key: group, title: Who has the problem, level: required, list: groups, width: 26, help: "The main group. Each group needs at least ten needs."}
+  - {key: affected, title: Who is affected and how many, level: required, width: 34, help: "Patients, staff or organisations; numbers or frequency when known."}
+  - {key: burden, title: What it costs today, level: required, width: 34, help: "Health, time or money lost. Put the source in the source column."}
+  - {key: practice, title: What is done today, level: required, width: 34, help: "The current method and where it falls short."}
+  - {key: improvement, title: Improvement wanted, level: required, width: 34, help: "What should change, and by how much if you know it."}
+  - {key: minimum, title: Minimum performance, level: wanted, width: 30, help: "The figure a solution must reach to be worth testing, with its unit."}
+  - {key: constraints, title: Conditions a solution must respect, level: wanted, width: 32, help: "Workflow, equipment, data, regulation, cost, training."}
+  - {key: users, title: Who would use it, level: wanted, width: 24, help: "The role, never a person's name."}
+  - {key: decides, title: Who decides and pays, level: wanted, width: 26, help: "The role or type of body. Leave empty if unknown."}
+  - {key: setting, title: Where it could be tested, level: wanted, list: setting, width: 24, help: "The typical place. This is not an offer to host a test."}
+  - {key: equity, title: Differences by sex, gender or access, level: optional, width: 30, help: "Does the problem affect some groups more, or is care harder to reach for them?"}
+  - {key: country, title: Country or region, level: wanted, width: 18, help: "Where the need was observed. EU for several countries."}
+  - {key: grade, title: How well is it supported, level: required, list: grade, width: 30, help: "Documented is enough to enter the catalogue."}
+  - {key: source, title: Source, level: required, width: 38, help: "Title, year and link of the document; or 'interview' or 'survey' with the date."}
+  - {key: organisation, title: Organisation that confirms it, level: optional, width: 28, help: "Required when the need is Confirmed or Solution-specific. The organisation only, no names or e-mails of people."}
+  - {key: meet, title: Would it meet the owner of a matching result, level: optional, list: yes_no, width: 22, help: "Meeting is not a commitment to host, buy or invest."}
+  - {key: public, title: Can it be published, level: required, list: yes_no, width: 18, help: "The catalogue is public. Answer No if any part is confidential, and leave that part out."}
+  - {key: collected_by, title: Collected by, level: required, width: 20, help: "Your organisation."}
+  - {key: date, title: Date, level: required, width: 13, date: true, help: "When the need was collected or confirmed."}
+
+example:
+  title: "Invented example: radiographers find out too late that a scan is unusable, so patients are called back"
+  group: clinical
+  affected: "Invented: about 6 in 100 patients in the imaging department"
+  burden: "Invented: 40 repeat scans a month and a delay of two weeks for the patient"
+  practice: "Radiographers check images by eye; about 6 in 10 unusable scans are noticed in time"
+  improvement: "Unusable scans noticed while the patient is still in the department"
+  minimum: "At least 85% of unusable scans detected, with no more than 1 false alarm in 50 scans"
+  constraints: "Works on scanners of more than one maker; no extra step for staff; images stay in the hospital"
+  users: Radiographers
+  decides: "Head of imaging decides; hospital procurement pays"
+  setting: hospital
+  equity: "Not known yet"
+  country: "Invented region"
+  grade: confirmed
+  source: "Interview, 12 January 2027 (invented)"
+  organisation: "Invented University Hospital"
+  meet: "yes"
+  public: "yes"
+  collected_by: "Invented partner"
+  date: 2027-01-12

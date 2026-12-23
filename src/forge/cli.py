@@ -42,6 +42,7 @@ COMMAND_PERMISSIONS = {
     "ingest-cordis": "ingest",
     "import": "import_records",
     "screening": "screening",
+    "needs-template": "view",
     "graph-cordis": "ingest",
     "graph": "view_graph",
     "hypotheses": "match",
@@ -663,7 +664,8 @@ def cmd_public_funding(args, session) -> int:
 
 
 def cmd_screening(args, session: Session) -> int:
-    """T41: load the CORDIS exports, read public summaries, export the Result Cards."""
+    """T41/T43: load the CORDIS exports, read public summaries, export the Result Cards and the results map."""
+    from . import results_map as rm
     from . import screening as sc
     from . import screening_listings as sl
     from .connectors.http import UrllibTransport
@@ -673,7 +675,8 @@ def cmd_screening(args, session: Session) -> int:
     by = os.environ.get("FORGE_USER") or "cli"
     try:
         if args.action == "load":
-            if args.if_empty and sc.last_load(session):
+            last = sc.last_load(session)
+            if args.if_empty and last and all("cross" in c for c in last.counts.values()):
                 print("screening already loaded")
                 return 0
             rep = sc.load(session, cfg, by=by, folder=args.folder)
@@ -681,8 +684,7 @@ def cmd_screening(args, session: Session) -> int:
                 print(f"  {code}: {c['repaired_rows']} rows repaired, {c['unreadable_rows']} unreadable")
             print(f"{rep.added} added, {rep.updated} updated")
         elif args.action == "read":
-            q = sc.query(cfg, view=args.view).where(R.summary.is_(None), R.synthetic.is_(False)).order_by(R.project_id)
-            out = sc.read_many(session, list(session.scalars(q.limit(args.limit))), cfg, UrllibTransport(), by=by)
+            out = sc.read_pending(session, cfg, UrllibTransport(), by=by, view=args.view, area=args.area, limit=args.limit)
             print(f"{out['read']} summaries read, {out['none']} without one")
         elif args.action == "platforms":
             if args.csv:
@@ -695,6 +697,14 @@ def cmd_screening(args, session: Session) -> int:
                 got = sl.update_listings(session, cfg, UrllibTransport())
             session.commit()
             print(", ".join(f"{k.replace('_', ' ')}: {v}" for k, v in got.items()))
+        elif args.action == "map":
+            m = cfg["map"]
+            stmt = rm.query(m, health="" if args.area == "all" else "any")
+            with open(args.out, "wb") as fh:
+                fh.write(rm.to_excel(session, stmt, m, owner_types=cfg["set_aside"]["owner_types"]))
+            print(f"written {args.out}")
+            print(", ".join(f"{k.replace('_', ' ')}: {v}" for k, v in rm.overview(session, m)["total"].items()))
+            return 0
         elif args.action == "audit":
             print(f"{sc.draw_audit(session, cfg)} projects drawn")
             session.commit()
@@ -707,6 +717,15 @@ def cmd_screening(args, session: Session) -> int:
     except sc.ScreeningError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
+    return 0
+
+
+def cmd_needs_template(args, session) -> int:
+    from . import health_needs as hn
+
+    with open(args.out, "wb") as fh:
+        fh.write(hn.build_template(hn.load_needs_config()))
+    print(f"written {args.out}")
     return 0
 
 
@@ -1120,7 +1139,11 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("--if-empty", action="store_true", help="do nothing when a load is already recorded")
     a = sub_sc.add_parser("read", help="read the public summaries from CORDIS, one page at a time")
     a.add_argument("--view", choices=views, default="audit")
+    a.add_argument("--area", choices=["health", "all"], default="health", help="all = every part of the programmes (T43)")
     a.add_argument("--limit", type=int, default=50)
+    a = sub_sc.add_parser("map", help="write the map of candidate results to Excel (T43)")
+    a.add_argument("--area", choices=["health", "all"], default="all", help="health = only projects with a possible health use")
+    a.add_argument("--out", required=True)
     a = sub_sc.add_parser("platforms", help="find the projects' pages on the Horizon Results Platform and EU Innovation Platform")
     a.add_argument("--csv", help="instead, add links from a file with the columns project_id and url (e.g. Innovation Radar)")
     a.add_argument("--max-age-days", type=int, default=0, help="do nothing when checked more recently than this")
@@ -1129,6 +1152,10 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("out")
     a.add_argument("--view", choices=views, default="candidates")
     p.set_defaults(func=cmd_screening)
+
+    p = sub.add_parser("needs-template", help="write the Excel template partners fill in with health needs (T43)")
+    p.add_argument("--out", required=True)
+    p.set_defaults(func=cmd_needs_template, needs_db=False)
 
     p = sub.add_parser("serve", help="run the demo web UI")
     # Defaults come from the environment so a container can just run `forge serve`.

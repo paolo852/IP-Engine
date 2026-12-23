@@ -1778,7 +1778,10 @@ class ScreeningRecord(Base):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
     project_id: Mapped[str] = mapped_column(String(32), nullable=False, unique=True)
     programme: Mapped[str] = mapped_column(String(16), nullable=False)
-    scope: Mapped[str] = mapped_column(String(16), nullable=False)  # health | other (medical by field of science)
+    # health | other (medical by field of science) | cross (another part of the programme, T43)
+    scope: Mapped[str] = mapped_column(String(16), nullable=False)
+    cluster: Mapped[str] = mapped_column(String(8), nullable=False, default="", server_default="")
+    health_link: Mapped[str] = mapped_column(String(16), nullable=False, default="none", server_default="none")  # project | possible | none
     acronym: Mapped[str] = mapped_column(String(128), nullable=False, default="")
     title: Mapped[str] = mapped_column(Text, nullable=False)
     objective: Mapped[str] = mapped_column(Text, nullable=False, default="")
@@ -1797,6 +1800,7 @@ class ScreeningRecord(Base):
     summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     summary_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     summary_read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    summary_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)  # looked for, found or not
     card: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     result_type: Mapped[str | None] = mapped_column(String(32), nullable=True)
     clinical_level: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
@@ -1820,6 +1824,39 @@ class ScreeningRecord(Base):
     audit_batch: Mapped[str | None] = mapped_column(String(16), nullable=True)
     history: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     asset_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("asset.id", ondelete="SET NULL"), nullable=True)
+
+    results: Mapped[list["ScreeningResult"]] = relationship(back_populates="record", cascade="all, delete-orphan",
+                                                            passive_deletes=True, order_by="ScreeningResult.position")
+
+
+class ScreeningResult(Base):
+    """One candidate result of a screened project (T43): the exact text it comes from and a person's
+    answer. Redrawn whenever the project's texts change; what a person touched is never removed."""
+
+    __tablename__ = "screening_result"
+    __table_args__ = (UniqueConstraint("record_id", "key", name="uq_screening_result_key"),
+                      Index("ix_screening_result_kind", "kind"), Index("ix_screening_result_verdict", "verdict"))
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    record_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("screening_record.id", ondelete="CASCADE"), nullable=False)
+    key: Mapped[str] = mapped_column(String(32), nullable=False)
+    position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    source: Mapped[str] = mapped_column(String(16), nullable=False)  # output | summary | person
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    quote: Mapped[str] = mapped_column(Text, nullable=False)
+    url: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    also: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)  # other versions of the same thing
+    maturity: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    current: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)  # false: no longer in the texts, kept for a person's work
+    sample: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # a person's answer
+    verdict: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    reason: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    name: Mapped[str | None] = mapped_column(Text, nullable=True)
+    reviewed_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    record: Mapped[ScreeningRecord] = relationship(back_populates="results")
 
 
 class ScreeningLoad(Base):

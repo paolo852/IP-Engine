@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Results map — FORGE{% endblock %}
+{% macro opt(v, label, cur) %}<option value="{{ v }}" {{ 'selected' if v == cur }}>{{ label }}</option>{% endmacro %}
+{% block content %}
+<style>
+  .fun { display:flex; flex-wrap:wrap; margin:0 0 20px; border:1px solid var(--line); border-radius:12px; background:#fff; overflow:hidden; }
+  .fun > * { flex:1 1 120px; padding:12px 14px; border-right:1px solid var(--line); font-size:12.5px; color:#475569; text-decoration:none; }
+  .fun b { display:block; font-size:21px; color:var(--ink); font-variant-numeric:tabular-nums; } .fun a:hover { background:#f8fafc; }
+  .filters { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; align-items:end; margin-bottom:14px; }
+  .filters label { font-size:12.5px; color:#475569; min-width:0; } .filters input, .filters select { width:100%; margin-top:3px; }
+  .scroll { overflow-x:auto; } td.res { min-width:300px; overflow-wrap:anywhere; } .num td + td, .num th + th { text-align:right; font-variant-numeric:tabular-nums; }
+</style>
+<h2 class="page">{{ term("results_map", "Results map") }}</h2>
+<p class="lead">What finished EU projects say they delivered or developed, one row per result, from every part of the two programmes. Each row is a lead until a person checks it. The list is in date order: it is not a ranking.</p>
+{% if error %}<p class="flash bad" role="alert">{{ error }}</p>{% endif %}
+{% if note %}<p class="flash good">{{ note }}</p>{% endif %}
+{% if not load %}<p class="banner">These are invented examples. The real projects appear after the first load from CORDIS (<code>forge screening load</code>).</p>{% endif %}
+<div class="fun">
+  <div><b>{{ '{:,}'.format(ov.total.projects) }}</b>Projects finished or ending soon</div>
+  <div><b>{{ '{:,}'.format(ov.total.with_result) }}</b>With a result found</div>
+  <a href="/results"><b>{{ '{:,}'.format(ov.total.results) }}</b>Results found</a>
+  <a href="/results?health=any"><b>{{ '{:,}'.format(ov.total.health_results) }}</b>With a possible health use</a>
+  <a href="/results?view=real"><b>{{ '{:,}'.format(ov.confirmed) }}</b>Confirmed by a person</a>
+</div>
+{% if load and ov.total.unread %}<p class="banner">{{ '{:,}'.format(ov.total.unread) }} public summaries have not been read yet, so many results are still missing. Reading them takes hours: run <code>forge screening read --view candidates --area all --limit 6500</code>.</p>{% endif %}
+<details class="card" style="margin-bottom:18px"><summary>By part of the programme</summary>
+  <div class="scroll"><table class="num"><thead><tr><th>Part</th><th>Projects</th><th>Summaries read</th><th>With a health use</th><th>With a result</th><th>Results</th></tr></thead><tbody>
+  {% for r in ov.rows %}<tr><td><a href="/results?cluster={{ r.key }}">{{ r.label }}</a></td><td>{{ r.projects }}</td><td>{{ r.summaries }}</td><td>{{ r.health }}</td><td>{{ r.with_result }}</td><td>{{ r.results }}</td></tr>{% endfor %}
+  </tbody></table></div></details>
+
+{% if f.view == 'sample' %}
+<div class="card" style="margin-bottom:18px">
+  <h2>Check sample</h2>
+  {% if sample.size %}<p>{{ sample.done }} of {{ sample.size }} checked, drawn at random. Open each one and say whether it is a usable result.</p>
+    {% if sample.done %}<table><tr><td>Usable results</td><td>{{ sample.real.text() }}</td></tr>
+    {% for label, w in sample.by_source %}<tr><td>{{ label }}</td><td>{{ w.text() }}</td></tr>{% endfor %}
+    {% for why, n in sample.reasons %}<tr><td>Rejected: {{ why | lower }}</td><td>{{ n }}</td></tr>{% endfor %}</table>
+    <p class="src">This measures wrong rows, not results the Engine missed.</p>{% endif %}
+  {% else %}<p>A random sample tells you how many of the rows are real results.</p>{% endif %}
+  {% if can_edit and not sample.done %}<form method="post" action="/results/sample"><button type="submit" class="{{ 'secondary' if sample.size }}">{{ 'Draw again' if sample.size else 'Draw ' ~ cfg.sample.size ~ ' results' }}</button></form>{% endif %}
+</div>
+{% endif %}
+
+<form method="get" action="/results" class="filters">
+  <label>Words<input type="search" name="q" value="{{ f.q }}" placeholder="e.g. image quality"></label>
+  <label>Health use<select name="health"><option value="">Any project</option>{{ opt('any', 'Health or possible health use', f.health) }}{% for k, l in rm.HEALTH.items() %}{{ opt(k, l, f.health) }}{% endfor %}</select></label>
+  <label>Part of the programme<select name="cluster"><option value="">Any</option>{% for k, l in clusters.items() %}{{ opt(k, l, f.cluster) }}{% endfor %}</select></label>
+  <label>Kind<select name="kind"><option value="">Any</option>{% for k, x in cfg.kinds.items() %}{{ opt(k, x.label, f.kind) }}{% endfor %}</select></label>
+  <label>Evidence<select name="source"><option value="">Any</option>{% for k, l in rm.SOURCES.items() %}{{ opt(k, l, f.source) }}{% endfor %}</select></label>
+  <label>Reported maturity<select name="maturity"><option value="">Any</option>{% for k, x in cfg.maturity.items() %}{{ opt(k, x.label, f.maturity) }}{% endfor %}</select></label>
+  <label>Country<select name="country"><option value="">Any</option>{% for c in countries %}{{ opt(c, c, f.country) }}{% endfor %}</select></label>
+  <label>Show<select name="view">{% for k, l in rm.VIEWS.items() %}{{ opt(k, l, f.view) }}{% endfor %}</select></label>
+  <button type="submit">Filter</button>
+</form>
+<p class="src">{{ '{:,}'.format(total) }} result{{ '' if total == 1 else 's' }} · <a href="/results.xlsx?{{ qs }}">Download as Excel</a> · <a href="/health-needs-template.xlsx">Template for health needs</a>{% if load %} · CORDIS open data, loaded {{ load.at.strftime('%-d %b %Y') }}{% endif %}</p>
+{% if rows %}
+<div class="scroll"><table>
+  <thead><tr><th>Result</th><th>Kind</th><th>Evidence</th><th>Project</th><th>Health use</th><th>Checked</th></tr></thead>
+  <tbody>{% for r in rows %}{% set p = r.record %}
+  <tr><td class="res"><a class="asset" style="font-weight:500" href="/screening/{{ p.project_id }}#r-{{ r.key }}">{{ (r.name or r.quote) | truncate(cfg.max_name) }}</a>{% for m in r.maturity %} <span class="flag todo" title="{{ m.quote }}">{{ cfg.maturity[m.key].label }}</span>{% endfor %}</td>
+    <td>{{ cfg.kinds[r.kind].label }}</td>
+    <td>{% if r.url %}<a href="{{ r.url }}" rel="noopener noreferrer" target="_blank">{{ rm.SOURCES[r.source] }}</a>{% else %}{{ rm.SOURCES[r.source] }}{% endif %}{% if p.card.trl %}<div class="src" title="{{ p.card.trl.quote }}">Project says TRL {{ p.card.trl.level }}{{ ' (planned)' if p.card.trl.planned }}</div>{% endif %}</td>
+    <td>{{ p.acronym or p.project_id }}{% if p.synthetic %} <span class="flag todo">synthetic</span>{% endif %}<div class="src">{{ clusters.get(p.cluster, '') }}{% if p.end_date %} · {{ 'ends' if p.end_date > today else 'ended' }} {{ p.end_date.strftime('%b %Y') }}{% endif %}</div></td>
+    <td class="src">{{ rm.HEALTH[p.health_link] }}</td>
+    <td>{% if r.verdict %}<span class="pill {{ 'sprint' if r.verdict == 'real' else 'watch' }}">{{ cfg.verdicts[r.verdict] }}</span>{% else %}<span class="src">—</span>{% endif %}</td></tr>
+  {% endfor %}</tbody>
+</table></div>
+{% if pages > 1 %}<p>{% if page > 1 %}<a href="/results?{{ qs }}&amp;page={{ page - 1 }}">&larr; Newer</a> · {% endif %}Page {{ page }} of {{ pages }}{% if page < pages %} · <a href="/results?{{ qs }}&amp;page={{ page + 1 }}">Older &rarr;</a>{% endif %}</p>{% endif %}
+{% else %}<p class="card empty">No result matches these filters.</p>{% endif %}
+{% endblock %}

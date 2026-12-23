@@ -937,11 +937,19 @@ _DEMO_SCREENING = [
     ("SYN-0003", "HOMEREHAB", "Integrated care pathway for stroke rehabilitation at home (synthetic)",
      "We will design an integrated care pathway for stroke patients and a mobile app for exercises at home.",
      [], [("Example University of Health Sciences", "HES", "PT")], None),
+    ("SYN-0004", "PHOTOSENSE", "Printed optical sensor for process control in food plants (synthetic)",
+     "The project will develop a low-cost optical sensor for food lines. The same sensor could monitor wounds in hospital patients.",
+     [("Prototype of the printed optical sensor with readout electronics, tested in a real environment (TRL 6)",
+       "Demonstrators, pilots, prototypes")],
+     [("Example Photonics Institute", "REC", "NL"), ("Example Foods SpA", "PRC", "IT")], None),
 ]
 
 
+_DEMO_CROSS = {"SYN-0004"}  # from another part of the programme: only on the results map
+
+
 def _seed_screening(session: Session) -> None:
-    """Three invented projects in the EU results screening, only while no real load exists."""
+    """Invented projects in the EU results screening, only while no real load exists."""
     from datetime import timedelta
 
     from . import screening as sc
@@ -953,7 +961,8 @@ def _seed_screening(session: Session) -> None:
     found = {}
     for i, (pid, acr, title, plan, outs, orgs, _s) in enumerate(_DEMO_SCREENING):
         found[pid] = {
-            "project_id": pid, "programme": "H2020", "scope": "health", "acronym": acr, "title": title, "objective": plan,
+            "project_id": pid, "programme": "HORIZON" if pid in _DEMO_CROSS else "H2020", "scope": "cross" if pid in _DEMO_CROSS else "health",
+            "cluster": "he4" if pid in _DEMO_CROSS else "sc1", "acronym": acr, "title": title, "objective": plan,
             "topic": "SYNTHETIC-TOPIC", "topic_title": "Invented topic", "scheme": "RIA", "status": "CLOSED",
             "start_date": date.today() - timedelta(days=1900), "end_date": date.today() - timedelta(days=400 + 90 * i), "fields": [],
             "partners": [{"name": n, "type": t, "role": "participant" if k else "coordinator", "country": c, "nuts": "",

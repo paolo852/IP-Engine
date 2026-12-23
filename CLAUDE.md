@@ -421,6 +421,17 @@ Production track (reliability plan, "before any real data"):
   never changes type, clinical level or route; Innovation Radar's site refuses automated reading → never fetched, people add links on the card
   or by CSV (address checked against the three platforms, only project_id and url read), kept across reloads; view / funnel / CSV columns;
   `forge screening platforms [--csv F] [--max-age-days N]`, "Check now", weekly at start-up with FORGE_SCREENING=1. Migration 0034.
+- **T43** Results map over every cluster + partners' needs template. Done: src/forge/results_map.py + config/results_map.yaml,
+  docs/results-map.md, page /results ("EU results map"), Excel export; the CORDIS load also keeps the finished projects of the other
+  parts that have a public partner (scope `cross`; the health screening of T41 is unchanged); one row per candidate result
+  (table screening_result, 0035), only from delivered outputs and the reported "work performed" (never the plan), fixed word rules,
+  verbatim quote + link, versions of the same thing merged; health use = programme part, CORDIS medical field or quoted health words;
+  a TRL only when the project writes one, quoted ("planned" from the plan); no owner, eligibility or ranking; a person confirms /
+  rejects (coded reason) / renames / adds with a link, kept across reloads; random check sample of 100 with fixed seed (Wilson);
+  `forge screening read --area all` (health first, resumable, FORGE_SCREENING_READ=1), `forge screening map --out F`;
+  partners' template from config/health_needs.yaml (five groups, evidence grade, source required, organisations and roles only, check
+  column, counts by group), src/forge/health_needs.py, /health-needs-template.xlsx, `forge needs-template --out F`. Not yet: import of the
+  filled templates into a needs catalogue, matching needs with results (needs a model that quotes its sources), one-page opportunity card.
 ---
 ## 9. Test fixtures
 Public patent **US10041971B2** (diamond NV-centre scanning sensor) is the standard

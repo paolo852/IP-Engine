@@ -28,4 +28,5 @@ terms:
   freedom_to_operate: "Whether making or selling the product in a country could infringe someone else's right in force there."
   eu_screening: "The list of finished EU health projects from CORDIS, with what the Engine read about each. People decide what to keep."
   result_card: "One page per project: result type, delivered outputs, clinical signals and open questions, each with its quote and confidence."
+  results_map: "One row per result that finished EU projects say they delivered or developed, with its source. A lead until a person checks it."
   clinical_level: "C0 to C5: how close the result came to a clinic, from no signal to a clinical host committed to continue. A hypothesis until a person confirms it."

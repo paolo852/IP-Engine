@@ -24,7 +24,10 @@ fi
 # that needs it (the index is keyed on the file's mtime); until then S1 public funding
 # and CORDIS company discovery simply have no corpus, as when the variable is off.
 #   FORGE_SCREENING=1 -> load the EU health projects for the screening (T41), once per database,
-#     and look up their pages on the EU result platforms (T42), at most once a week.
+#     and look up their pages on the EU result platforms (T42), at most once a week. Since T43 the
+#     finished projects of every other part of the programmes are loaded too, for the results map.
+#   FORGE_SCREENING_READ=1 -> then read the projects' public summaries on CORDIS, one page at a time
+#     (several hours for all; safe to interrupt, each start goes on from where it stopped).
 # Both jobs run one after the other, never together: a small host has little memory.
 (
   if [ "${FORGE_PUBLIC_FUNDING}" = "1" ] && [ ! -f data/cordis_projects.jsonl.gz ]; then
@@ -40,6 +43,11 @@ fi
       || echo "[entrypoint] screening load failed (continuing without it)"
     FORGE_ROLE=admin nice -n 10 forge screening platforms --max-age-days 7 \
       || echo "[entrypoint] EU result platforms not reachable (continuing without them)"
+    if [ "${FORGE_SCREENING_READ}" = "1" ]; then
+      FORGE_ROLE=admin nice -n 10 forge screening read --view candidates --area all --limit 6500 > /dev/null 2>&1 \
+        && echo "[entrypoint] public summaries read" \
+        || echo "[entrypoint] reading the public summaries stopped (it goes on at the next start)"
+    fi
   fi
 ) &
 

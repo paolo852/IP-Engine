@@ -15,7 +15,10 @@ programmes:
     in_scope: ["HORIZON.2."]
     health: ["HORIZON.2.1"]
 
-# Projects of the other parts are kept when CORDIS itself files them under one of these fields of
+# T43 — also load the finished projects of every other part, for the results map (config/results_map.yaml).
+all_clusters: true
+
+# Projects of the other parts count as health when CORDIS itself files them under one of these fields of
 # science (EuroSciVoc). Public health and nutrition are left out: mostly food, farming and policy.
 medical_fields:
   - medical and health sciences/clinical medicine

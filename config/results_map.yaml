@@ -1,0 +1,87 @@
+# T43 — map of candidate results, one row per result, all clusters (docs/results-map.md).
+# Fixed word rules, no model: a candidate is something the project says it delivered or developed.
+# Phrases match whole words, any case; "*" ends a prefix.
+max_per_project: 12
+max_from_summary: 6
+max_name: 220                          # longest text shown as the result's name (always a piece of the source)
+min_words: 5                           # "Policy brief month 6" says too little to match with a need
+
+# What a result can be. Order decides ties: the first kind named in the text wins.
+kinds:
+  therapy: {label: Therapy or drug candidate, words: ["drug candidate*", "vaccine*", "gene therap*", "cell therap*", "monoclonal antibod*", "antibody", "antibodies", "therapeutic*", "nanomedicine*", "drug delivery", "lead compound*", "immunotherap*"]}
+  diagnostic: {label: Diagnostic or biomarker, words: ["diagnostic test*", "diagnostic kit*", "diagnostic tool*", "diagnostic device*", "diagnostic platform*", "assay*", "biomarker*", "point-of-care", "biosensor*", "lab-on-a-chip", "test kit*"]}
+  device: {label: "Device, sensor or equipment", words: ["device*", "sensor*", "prototype*", "demonstrator*", "robot", "robots", "robotic system*", "exoskeleton*", "wearable*", "instrument", "instruments", "camera*", "scanner*", "laser*", "transducer*", "antenna*", "drone*", "machine", "machines", "equipment", "pilot plant*", "reactor*", "battery cell*", "implant*", "hardware", "test bench*", "testbed*", "test rig*"]}
+  algorithm: {label: Algorithm or model, words: ["algorithm*", "machine learning model*", "ai model*", "predictive model*", "prediction model*", "neural network*", "simulation model*", "digital twin*", "numerical model*", "modelling framework*", "mathematical model*", "simulator*"]}
+  software: {label: Software or digital tool, words: ["software", "toolkit*", "toolbox*", "tool", "tools", "app", "apps", "mobile application*", "web application*", "platform", "platforms", "dashboard*", "decision support", "decision-support", "module", "modules", "library", "middleware", "serious game*", "virtual reality", "augmented reality", "chatbot*", "information system*", "it system*"]}
+  data: {label: "Data set, registry or database", words: ["database*", "dataset*", "data set*", "registry", "registries", "biobank*", "data repository", "knowledge base*", "knowledge graph*", "atlas", "inventory", "catalogue"]}
+  material: {label: Material or production process, words: ["material", "materials", "alloy*", "coating*", "polymer*", "composite*", "hydrogel*", "membrane*", "catalyst*", "nanoparticle*", "biomaterial*", "textile*", "scaffold*", "film", "films", "fibre*", "fiber*", "ink", "inks", "adhesive*", "enzyme*", "strain", "strains", "manufacturing process*", "production process*", "recycling process*", "extraction process*", "pilot line*", "production line*"]}
+  service: {label: "Service, care or organisational model", words: ["care model*", "care pathway*", "clinical pathway*", "service model*", "intervention*", "training programme*", "training program*", "curriculum", "curricula", "business model*", "governance model*", "participatory model*", "living lab*", "programme for", "early warning system*", "surveillance system*"]}
+  method: {label: "Method, protocol or guideline", words: ["method", "methods", "methodology", "methodologies", "protocol*", "guideline*", "handbook*", "procedure*", "framework", "standard operating*", "indicator*"]}
+
+# Deliverables: what comes after these openings is about the work, not a thing that can be used.
+deliverable_noise: ["policy brief*", "list of", "minutes", "plan for", "plan to", "plan of", "roadmap*", "agenda", "literature review*", "state of the art", "state-of-the-art", "requirements", "specification*", "use cases definition",
+  "case studies", "case study", "problem statement*", "e-learning", "summer school*", "training material*", "training course*", "presentation*", "article*", "publication*", "first concept", "mock-up*", "mockup*", "outline of", "draft", "template*", "fair according",
+  "internal communication", "project partners", "collaborative platform", "collaboration platform", "sharepoint", "data repository will", "survey results", "interview*", "stakeholder list*", "exploitation", "standardisation activities", "summary of", "synergies", "clustering", "press", "health and safety", "safety procedures", "ethic*", "preliminary design", "this report will", "conclusions", "lessons learn*", "recommendations", "user guide*", "user manual*", "training", "test results", "results from", "analysis of", "site preparation", "status of", "documentation of", "work done on"]
+# A sentence that stops on one of these words was cut in the source.
+cut_after: ["in", "of", "and", "the", "for", "to", "with", "by", "from", "on", "at", "a", "an", "or", "case", "task", "wp", "e.g", "i.e", "e.g.", "i.e.", "fig.", "approx."]
+
+# Sentences of the reported summary: something was made …
+made: ["developed", "created", "built", "designed", "produced", "validated", "demonstrated", "manufactured", "fabricated", "released", "launched", "delivered", "implemented", "patented", "constructed", "assembled", "synthesised", "synthesized", "prototyped", "deployed", "tested", "established", "obtained"]
+# … and it is not still an intention or a management activity
+not_made: ["will be", "will", "would", "shall", "planned", "is planned", "are planned", "aims to", "aim to", "aimed to", "aims at", "aimed at", "intends to", "to be developed", "is being", "are being", "being developed", "under development", "in progress", "ongoing", "on-going", "is expected", "are expected",
+  "next period", "next reporting period", "next steps", "future work", "website", "web site", "newsletter*", "social media", "dissemination", "communication plan*", "logo", "brochure*", "conference*", "workshop*", "webinar*", "publications", "papers", "scientific articles", "peer-reviewed", "kick-off",
+  "consortium agreement", "data management plan", "project management", "management structure", "quality plan", "deliverables submitted", "requirements were", "literature review*", "steering committee", "advisory board", "templates", "template", "study protocol", "logic model", "case study", "case studies", "questionnaires were", "however", "currently", "can only", "survey was", "guidelines for data"]
+made_reach: 110                        # characters between the verb and the thing made
+max_sentence: 600                      # longer "sentences" are lists glued together: not readable as one result
+
+# Words left out when two texts are compared: versions of the same thing become one result.
+version_words: ["first", "second", "third", "final", "initial", "intermediate", "interim", "preliminary", "early", "complete", "updated", "update", "version", "versions", "release", "v1", "v2", "v3", "1st", "2nd", "3rd", "iteration", "deliverable", "report", "month", "this", "will", "the", "a", "an", "of", "and", "for", "to", "in", "on", "with", "be", "is", "are", "that", "it", "its", "by", "from", "as", "task", "wp", "was", "were", "has", "have", "been", "which", "described", "document", "documentation"]
+same_result: 0.6                       # share of common words from which two texts are the same result
+
+# Reported maturity: the project's own words, always shown with the quote. The Engine never estimates a TRL.
+maturity:
+  prototype: {label: Prototype or demonstrator, words: ["prototype*", "demonstrator*", "proof of concept", "proof-of-concept"]}
+  lab: {label: Tested in the laboratory, words: ["laboratory test*", "lab test*", "laboratory scale", "lab-scale", "lab scale", "laboratory validation", "in vitro", "bench test*"]}
+  setting: {label: Tested in a real setting, words: ["field test*", "field trial*", "pilot site*", "pilot test*", "piloted", "real environment*", "real-life", "real life", "real-world", "real world", "operational environment*", "relevant environment*", "clinical trial*", "clinical stud*", "tested with patients", "tested with users", "demo site*", "large-scale demonstration*"]}
+  market: {label: Close to the market, words: ["commercially available", "commercial product", "on the market", "market launch", "ce mark*", "ce-mark*", "commercialised", "commercialized"]}
+
+# Possible health use of a project from another cluster: words in its title, plan, outputs or summary.
+health:
+  min_phrases: 2                       # distinct phrases, unless one is in the title
+  words: ["patient*", "hospital*", "clinic", "clinics", "clinical", "clinician*", "medical", "medicine", "medicines", "biomedical", "healthcare", "health care", "health service*", "health system*", "health professional*", "public health", "human health", "mental health", "health data", "digital health", "health application*",
+    "health sector", "ehealth", "e-health", "disease*", "diagnostic*", "therap*", "pharmaceutical*", "pharma", "surgery", "surgical", "surgeon*", "implant*", "prosthe*", "rehabilitation", "wellbeing", "well-being", "caregiver*", "carers", "older people", "older adults", "elderly", "ageing", "disabilit*",
+    "cancer", "tumour*", "tumor*", "diabetes", "cardiovascular", "dementia", "infection*", "pathogen*", "antimicrobial*", "vaccine*", "epidemic*", "pandemic*", "vector-borne", "mosquito*", "wound*", "ultrasound imaging", "medical imaging"]
+  not: ["plant disease*", "animal disease*", "crop disease*", "fish disease*", "diseases of plants", "plant pathogen*", "soil pathogen*", "soil health", "plant health", "animal health", "ecosystem health", "structural health", "health monitoring", "state of health", "health and safety", "clinical waste", "building rehabilitation", "rehabilitation of buildings",
+    "covid-19 pandemic", "due to the pandemic", "economic wellbeing", "surgical precision", "land rehabilitation", "pest and disease*", "pests and disease*"]
+
+# Parts of the two programmes, from the project's legal basis (longest prefix wins).
+clusters:
+  "HORIZON.2.1": {key: he1, label: "Cluster 1 · Health"}
+  "HORIZON.2.2": {key: he2, label: "Cluster 2 · Culture, creativity, inclusive society"}
+  "HORIZON.2.3": {key: he3, label: "Cluster 3 · Civil security"}
+  "HORIZON.2.4": {key: he4, label: "Cluster 4 · Digital, industry, space"}
+  "HORIZON.2.5": {key: he5, label: "Cluster 5 · Climate, energy, mobility"}
+  "HORIZON.2.6": {key: he6, label: "Cluster 6 · Food, bioeconomy, environment"}
+  "H2020-EU.3.1": {key: sc1, label: "H2020 · Health, ageing, wellbeing"}
+  "H2020-EU.3.2": {key: sc2, label: "H2020 · Food, bioeconomy, marine"}
+  "H2020-EU.3.3": {key: sc3, label: "H2020 · Energy"}
+  "H2020-EU.3.4": {key: sc4, label: "H2020 · Transport"}
+  "H2020-EU.3.5": {key: sc5, label: "H2020 · Climate, environment, raw materials"}
+  "H2020-EU.3.6": {key: sc6, label: "H2020 · Inclusive, reflective societies"}
+  "H2020-EU.3.7": {key: sc7, label: "H2020 · Secure societies"}
+  "H2020-EU.3": {key: sc, label: "H2020 · Societal challenges, several"}
+  "HORIZON.2": {key: he, label: "Horizon Europe Pillar II, other"}
+
+# A person's answer on one candidate
+verdicts: {real: Usable result, not: Not a usable result}
+reasons:
+  document: A report or plan, not something to use
+  vague: Too vague to tell what it is
+  internal: Useful only inside the project
+  duplicate: Same as another result
+  taken_up: Already in use or on the market
+  other: Other
+
+sample: {size: 100, seed: 20270223}    # random check of the Engine's candidates
+page_size: 50
+excel_max_rows: 50000

@@ -229,7 +229,7 @@ def test_summary_errors_and_batch(loaded):
             sc.read_summary(loaded, r, CFG, web, by="t")
     waits = []
     out = sc.read_many(loaded, [r, rec(loaded, 8)], CFG, Web(fail=True), by="t", say=lambda _m: None, sleep=waits.append)
-    assert out == {"read": 0, "none": 2} and waits == [CFG["summary"]["pause_seconds"]] and r.summary is None
+    assert out == {"read": 0, "none": 2, "failed": 2} and waits == [CFG["summary"]["pause_seconds"]] and r.summary is None
 
 
 # -- people
@@ -346,7 +346,7 @@ def test_demo_examples_leave_with_the_first_real_load(session, tmp_path, monkeyp
 
     _seed_screening(session)
     _seed_screening(session)
-    assert session.query(ScreeningRecord).count() == 3
+    assert session.query(ScreeningRecord).count() == 4
     r = rec(session, "SYN-0001")
     assert r.synthetic and r.card["route"]["key"] == "ip_clarification" and r.clinical_level == 3
     c = client(session, monkeypatch)

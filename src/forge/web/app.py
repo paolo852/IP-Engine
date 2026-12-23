@@ -150,6 +150,10 @@ def create_app(
 
     register_screening_routes(app, session_factory=session_factory, principal_fn=_principal, gov=gov,
                               templates=_TEMPLATES, config_dir=config_dir)
+    from .results_map import register_results_routes
+
+    register_results_routes(app, session_factory=session_factory, principal_fn=_principal, gov=gov,
+                            templates=_TEMPLATES, config_dir=config_dir)
     from .home import register_home_routes
 
     register_home_routes(app, session_factory=session_factory, principal_fn=_principal, gov=gov, can=_can,

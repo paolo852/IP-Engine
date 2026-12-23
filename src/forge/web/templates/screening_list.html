@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}EU results — FORGE{% endblock %}
+{% block title %}Health screening — FORGE{% endblock %}
 {% macro opt(v, label, cur) %}<option value="{{ v }}" {{ 'selected' if v | string == cur }}>{{ label }}</option>{% endmacro %}
 {% block content %}
 <style>
@@ -10,8 +10,8 @@
   .filters label { font-size:12.5px; color:#475569; min-width:0; } .filters input, .filters select { width:100%; margin-top:3px; }
   .scroll { overflow-x:auto; }
 </style>
-<h2 class="page">EU results</h2>
-<p class="lead">EU health projects from CORDIS that have ended or end within six months, each with a {{ term('result_card', 'Result Card') }} drafted by the Engine. You decide what is worth keeping. The list is in date order: it is not a ranking.</p>
+<h2 class="page">Health screening</h2>
+<p class="lead">EU health projects from CORDIS that have ended or end within six months, each with a {{ term('result_card', 'Result Card') }} drafted by the Engine. You decide what is worth keeping. The list is in date order: it is not a ranking. For single results from every field, see the <a href="/results">results map</a>.</p>
 {% if error %}<p class="flash bad" role="alert">{{ error }}</p>{% endif %}
 {% if note %}<p class="flash good">{{ note }}</p>{% endif %}
 {% if not load %}<p class="banner">These are invented examples. The real projects appear after the first load from CORDIS (<code>forge screening load</code>).</p>{% endif %}
